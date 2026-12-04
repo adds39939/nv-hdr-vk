@@ -9,6 +9,13 @@
 nv-hdr-vk is a Vulkan layer that turns the SDR picture of Linux and Proton games into HDR10. It
 uses NVIDIA's TrueHDR, the effect behind RTX HDR on Windows, and has an in-game menu to adjust it.
 
+<p align="center">
+  <img src="assets/screenshots/space-marine-2.avif" alt="Warhammer 40,000: Space Marine 2 with the nv-hdr-vk menu open, SDR on the left half and HDR on the right" width="100%">
+  <br>
+  <sub>Warhammer 40,000: Space Marine 2 in the menu's split view: SDR on the left, HDR on the right. The HDR half
+  shows as HDR in a browser on an HDR display.</sub>
+</p>
+
 ## Requirements
 
 - An NVIDIA RTX graphics card, with driver 570.190, 580.82 or 590.44 or newer in its series
