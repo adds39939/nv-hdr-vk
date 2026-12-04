@@ -2,9 +2,13 @@
 
 nv-hdr-vk is GPL-3.0-or-later with an additional permission (`LICENSE`, `LICENSE-EXCEPTION`). Its
 binaries contain or are distributed with the following works of others, under their own licences.
-Nothing of NVIDIA's is among them: the NVIDIA VFX SDK and the TrueHDR feature are downloaded from
-NVIDIA on the user's own machine (by `nvhdr install` or `nvhdr fetch-sdk`), under NVIDIA's terms,
-and are never part of a release of this project.
+
+A release also has, under `sdk/`, the libraries of NVIDIA's VFX SDK that TrueHDR loads, with the
+CUDA runtime, NPP and cuDNN libraries they need, as NVIDIA publishes them in its nvidia-vfx package.
+They are NVIDIA's software, under NVIDIA's licence terms, which are beside them in
+`sdk/VideoFX/features/nvvfxtruehdr/license`. They are not part of nv-hdr-vk, and neither its
+licence nor its exception applies to them. `nvhdr install` installs them only for a user who
+accepts NVIDIA's terms. Licensed by NVIDIA Corporation under the NVIDIA Open Model License.
 
 | Work | Where it is | Copyright | Licence |
 | --- | --- | --- | --- |

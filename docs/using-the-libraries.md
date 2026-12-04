@@ -17,8 +17,8 @@ settings file and per-game profiles, and the colour maths the tests check everyt
 
 ## Level 1: TrueHDR on CUDA memory
 
-Needs NVIDIA's VFX SDK with the TrueHDR feature on the machine (`nvhdr fetch-sdk`, or
-`scripts/fetch-sdk.sh` into `lib/`), an NVIDIA GPU and `libcuda`. The SDK is loaded by absolute path
+Needs NVIDIA's VFX SDK with the TrueHDR feature on the machine (`nvhdr install` from a
+release, or `scripts/fetch-sdk.sh` into `lib/`), an NVIDIA GPU and `libcuda`. The SDK is loaded by absolute path
 from where it is found; no `LD_LIBRARY_PATH` is needed.
 
 ```csharp

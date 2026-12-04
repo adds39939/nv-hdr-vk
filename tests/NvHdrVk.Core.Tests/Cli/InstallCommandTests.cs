@@ -475,13 +475,15 @@ public class InstallCommandTests
     }
 
     /// <summary>
-    /// An SDK as the download leaves it, in small: libraries named through links, a feature with NGX's part beside its
-    /// own, a licence, and a great deal that TrueHDR never loads. Real files, which are what gets copied, and the
-    /// machine's own view of them, which is what the search for an SDK asks.
+    /// An SDK as NVIDIA's download leaves it, in small: libraries named through links, a feature with NGX's part
+    /// beside its own, a licence, and a great deal that TrueHDR never loads. Real files, which are what gets copied,
+    /// and the machine's own view of them, which is what the search for an SDK asks. <paramref name="released"/> puts
+    /// the feature where a release has it, under <c>VideoFX/features</c>.
     /// </summary>
-    private static string MakeSdk(FakeMachine machine, string name = "sdk-download", string mark = "")
+    private static string MakeSdk(FakeMachine machine, string name = "sdk-download", string mark = "", bool released = false)
     {
         var root = Path.Combine(machine.Scratch, name);
+        string[] feature = released ? ["VideoFX", "features", "nvvfxtruehdr"] : ["nvvfxtruehdr"];
         void Write(string content, params string[] parts)
         {
             var path = Path.Combine([root, .. parts]);
@@ -512,11 +514,11 @@ public class InstallCommandTests
         Write("not loaded", "VideoFX", "lib", "libVideoFXTriton.so");
         Write("not loaded", "VideoFX", "external", "cuda", "lib", "libcufft.so.11");
         Write("a manual", "VideoFX", "share", "guide.pdf");
-        Write("the feature", "nvvfxtruehdr", "lib", "libnvVFXTrueHDR.so");
-        Write("ngx's part", "nvvfxtruehdr", "lib", "libnvidia-ngx-truehdr.so.1.2.3");
-        Write("not a library", "nvvfxtruehdr", "lib", "notes.txt");
-        Write("#define NVVFXTRUEHDR_VERSION \"1.3.0.0\"\n", "nvvfxtruehdr", "include", "nvVFXTrueHDR.h");
-        Write("NVIDIA's terms", "nvvfxtruehdr", "license", "licence.txt");
+        Write("the feature", [.. feature, "lib", "libnvVFXTrueHDR.so"]);
+        Write("ngx's part", [.. feature, "lib", "libnvidia-ngx-truehdr.so.1.2.3"]);
+        Write("not a library", [.. feature, "lib", "notes.txt"]);
+        Write("#define NVVFXTRUEHDR_VERSION \"1.3.0.0\"\n", [.. feature, "include", "nvVFXTrueHDR.h"]);
+        Write("NVIDIA's terms", [.. feature, "license", "licence.txt"]);
         return root;
     }
 
@@ -586,58 +588,106 @@ public class InstallCommandTests
     }
 
     [Fact]
-    public void Without_being_told_install_takes_the_sdk_that_is_found_and_downloads_it_from_nvidia_when_there_is_none()
+    public void A_release_installs_the_sdk_it_includes_once_nvidias_terms_for_it_are_accepted()
     {
         if (OperatingSystem.IsWindows())
         {
             return;
         }
 
-        // No SDK, and no network: the layer is installed all the same, and what to do is said.
+        var machine = new FakeMachine();
+        var built = MakeLayer(machine);
+        var bundled = MakeSdk(machine, Path.Combine("bin", InstallCommand.BundledSdkName), released: true);
+        var terms = Path.Combine(bundled, SdkSubset.FeatureDirectory, "license");
+
+        // Run by a script, without the switch: nothing is installed, and what to do is said.
+        var (exit, output, error) = machine.Invoke("install", "--layer", built);
+        Assert.Equal(1, exit);
+        Assert.Contains($"  {terms}\n", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("[y/N]", output, StringComparison.Ordinal);
+        Assert.Contains("run 'nvhdr install --accept-nvidia-license'. Nothing was installed.", error, StringComparison.Ordinal);
+        Assert.False(File.Exists(machine.InstalledLibrary));
+        Assert.False(Directory.Exists(InstalledSdk(machine)));
+
+        // At a terminal it is asked, and anything but yes is no, the end of the input too.
+        foreach (var answers in new string[][] { ["n"], [""], ["maybe"], [] })
+        {
+            machine.Answers = new(answers);
+            (exit, output, error) = machine.Invoke("install", "--layer", built);
+            Assert.Equal(1, exit);
+            Assert.Contains($"  {terms}\nDo you accept NVIDIA's licence terms? [y/N] ", output, StringComparison.Ordinal);
+            Assert.Equal("nvhdr: NVIDIA's licence terms were not accepted, so nothing was installed.\n", error);
+            Assert.False(File.Exists(machine.InstalledLibrary));
+            Assert.False(Directory.Exists(InstalledSdk(machine)));
+        }
+
+        // Yes: the layer, and what TrueHDR loads of the SDK, with NVIDIA's terms.
+        machine.Answers = new([" Yes "]);
+        (exit, output, error) = machine.Invoke("install", "--layer", built);
+        Assert.Equal((0, ""), (exit, error));
+        Assert.True(File.Exists(machine.InstalledLibrary));
+        Assert.Contains($"Installed {InstalledSdk(machine)} (NVIDIA's VFX SDK, the 15 files TrueHDR loads, 0 MiB, from {Path.Combine(bundled, "VideoFX")})\n", output, StringComparison.Ordinal);
+        Assert.Equal("the feature", File.ReadAllText(Path.Combine(InstalledSdk(machine), SdkSubset.FeatureDirectory, "lib", "libnvVFXTrueHDR.so")));
+        Assert.Equal("NVIDIA's terms", File.ReadAllText(Path.Combine(InstalledSdk(machine), SdkSubset.FeatureDirectory, "license", "licence.txt")));
+        Assert.Contains("NVIDIA's licence terms apply to these files", File.ReadAllText(Path.Combine(InstalledSdk(machine), SdkSubset.MarkerFileName)), StringComparison.Ordinal);
+
+        // Run from the installed copy, beside the SDK an install made, it is not asked again: that copy is kept.
+        machine.BaseDirectory = Path.Combine(machine.DataHome, "nv-hdr-vk");
+        machine.Answers = new();
+        (exit, output, error) = machine.Invoke("install", "--layer", built);
+        Assert.Equal((0, ""), (exit, error));
+        Assert.DoesNotContain("[y/N]", output, StringComparison.Ordinal);
+        Assert.Contains($"Kept: {InstalledSdk(machine)}, the copy", output, StringComparison.Ordinal);
+        machine.BaseDirectory = Path.Combine(machine.Scratch, "bin");
+
+        // With the switch it is not asked, at a terminal either.
+        machine.Answers = new(["n"]);
+        (exit, output, error) = machine.Invoke("install", "--layer", built, "--accept-nvidia-license");
+        Assert.Equal((0, ""), (exit, error));
+        Assert.DoesNotContain("[y/N]", output, StringComparison.Ordinal);
+        Assert.Contains($"Up to date: {InstalledSdk(machine)} ", output, StringComparison.Ordinal);
+        Assert.Single(machine.Answers);
+
+        // Without the SDK, or with another, the release's is not installed and nothing is asked.
+        machine.Answers = new();
+        (exit, output, _) = machine.Invoke("install", "--layer", built, "--no-sdk");
+        Assert.Equal(0, exit);
+        Assert.DoesNotContain("NVIDIA", output, StringComparison.Ordinal);
+        var other = MakeSdk(machine, "sdk-other", " other");
+        (exit, output, error) = machine.Invoke("install", "--layer", built, "--sdk", other);
+        Assert.Equal((0, ""), (exit, error));
+        Assert.DoesNotContain("[y/N]", output, StringComparison.Ordinal);
+        Assert.Contains($"Installed {InstalledSdk(machine)} (NVIDIA's VFX SDK, the 15 files TrueHDR loads, 0 MiB, from {Path.Combine(other, "VideoFX")})\n", output, StringComparison.Ordinal);
+
+        // A release whose SDK has lost a file says so, asks nothing, and keeps the copy there is.
+        var lost = Path.Combine(bundled, "VideoFX", "lib", "libVideoFX.so");
+        File.Delete(lost);
+        machine.Files.Remove(lost);
+        (exit, output, error) = machine.Invoke("install", "--layer", built);
+        Assert.Equal(0, exit);
+        Assert.StartsWith($"nvhdr: note: {bundled}, the SDK this release includes, is not usable (", error, StringComparison.Ordinal);
+        Assert.DoesNotContain("[y/N]", output, StringComparison.Ordinal);
+        Assert.Contains($"Kept: {InstalledSdk(machine)}, the copy", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Without_an_sdk_of_its_own_install_takes_the_sdk_that_is_found_or_keeps_the_copy_there_is()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        // None anywhere: the layer is installed all the same, and what to do is said.
         var machine = new FakeMachine();
         var built = MakeLayer(machine);
         var (exit, output, error) = machine.Invoke("install", "--layer", built);
         Assert.Equal(1, exit);
         Assert.True(File.Exists(machine.InstalledLibrary));
-        Assert.Contains("is not on this machine: it is downloaded from NVIDIA", output, StringComparison.Ordinal);
-        Assert.Contains($"could not download {SdkWheel.Pinned.Url}: there is no network", error, StringComparison.Ordinal);
-        Assert.Contains("nvhdr fetch-sdk --wheel <file>", error, StringComparison.Ordinal);
+        Assert.Contains("NVIDIA's VFX SDK, which TrueHDR is part of, was not found", error, StringComparison.Ordinal);
         Assert.Contains("nvhdr install --sdk <directory>", error, StringComparison.Ordinal);
+        Assert.DoesNotContain("[y/N]", output, StringComparison.Ordinal);
         Assert.False(Directory.Exists(InstalledSdk(machine)));
-        Assert.Empty(Directory.GetFileSystemEntries(machine.CacheHome, "sdk-download-*", SearchOption.AllDirectories));
-
-        // With one: NVIDIA's wheel is downloaded, and what TrueHDR loads of it is installed.
-        MadeUpWheel.Serve(machine, MadeUpWheel.Write(Path.Combine(machine.Scratch, "wheel", "nvidia_vfx.whl")));
-        (exit, output, error) = machine.Invoke("install", "--layer", built);
-        Assert.Equal((0, ""), (exit, error));
-        Assert.Equal([SdkWheel.Pinned.Url, machine.Wheel.Url], machine.Downloaded);
-        Assert.Contains($"Installed {InstalledSdk(machine)} (NVIDIA's VFX SDK, the {MadeUpWheel.Installed} files TrueHDR loads, ", output, StringComparison.Ordinal);
-        Assert.Contains("from NVIDIA's made-up wheel)", output, StringComparison.Ordinal);
-        Assert.Contains("NVIDIA's licence terms apply to these files", output, StringComparison.Ordinal);
-        Assert.Equal("wheel feature", File.ReadAllText(Path.Combine(InstalledSdk(machine), SdkSubset.FeatureDirectory, "lib", "libnvVFXTrueHDR.so")));
-        Assert.Empty(Directory.GetFileSystemEntries(machine.CacheHome, "sdk-download-*", SearchOption.AllDirectories));
-
-        // Installed again, the copy is what there is: it stays, and nothing is downloaded.
-        (exit, output, _) = machine.Invoke("install", "--layer", built);
-        Assert.Equal(0, exit);
-        Assert.Contains($"Kept: {InstalledSdk(machine)}, the copy", output, StringComparison.Ordinal);
-        Assert.Equal(2, machine.Downloaded.Count);
-
-        // A place the user named that is no SDK is said, not passed over in silence for the copy.
-        machine.Environment["NV_HDR_VK_SDK"] = Path.Combine(machine.Scratch, "typo");
-        (exit, output, error) = machine.Invoke("install", "--layer", built);
-        Assert.Equal(0, exit);
-        Assert.Contains($"nvhdr: note: {Path.Combine(machine.Scratch, "typo")} (from the NV_HDR_VK_SDK environment variable) is not a usable SDK: ", error, StringComparison.Ordinal);
-        Assert.Contains($"Kept: {InstalledSdk(machine)}, the copy", output, StringComparison.Ordinal);
-        machine.Environment.Remove("NV_HDR_VK_SDK");
-
-        // A copy of nvhdr's that has lost a file is no use to the layer: it is downloaded again.
-        File.Delete(Path.Combine(InstalledSdk(machine), "VideoFX", "lib", "libVideoFX.so"));
-        (exit, output, error) = machine.Invoke("install", "--layer", built);
-        Assert.Equal((0, ""), (exit, error));
-        Assert.Contains($"The copy of NVIDIA's VFX SDK an earlier install made, {InstalledSdk(machine)}, is not usable (", output, StringComparison.Ordinal);
-        Assert.Equal(3, machine.Downloaded.Count);
-        Assert.Equal("wheel core libVideoFX.so", File.ReadAllText(Path.Combine(InstalledSdk(machine), "VideoFX", "lib", "libVideoFX.so")));
 
         // Found as a game would find it: through NV_HDR_VK_SDK here.
         machine.Environment["NV_HDR_VK_SDK"] = MakeSdk(machine);
@@ -650,7 +700,21 @@ public class InstallCommandTests
         (exit, output, _) = machine.Invoke("install", "--layer", built);
         Assert.Equal(0, exit);
         Assert.Contains($"Kept: {InstalledSdk(machine)}, the copy", output, StringComparison.Ordinal);
-        Assert.True(File.Exists(Path.Combine(InstalledSdk(machine), SdkSubset.FeatureDirectory, "lib", "libnvVFXTrueHDR.so")));
+
+        // A place the user named that is no SDK is said, not passed over in silence for the copy.
+        machine.Environment["NV_HDR_VK_SDK"] = Path.Combine(machine.Scratch, "typo");
+        (exit, output, error) = machine.Invoke("install", "--layer", built);
+        Assert.Equal(0, exit);
+        Assert.Contains($"nvhdr: note: {Path.Combine(machine.Scratch, "typo")} (from the NV_HDR_VK_SDK environment variable) is not a usable SDK: ", error, StringComparison.Ordinal);
+        Assert.Contains($"Kept: {InstalledSdk(machine)}, the copy", output, StringComparison.Ordinal);
+        machine.Environment.Remove("NV_HDR_VK_SDK");
+
+        // A copy that has lost a file is no use to the layer, and is said not to be.
+        File.Delete(Path.Combine(InstalledSdk(machine), "VideoFX", "lib", "libVideoFX.so"));
+        (exit, output, error) = machine.Invoke("install", "--layer", built);
+        Assert.Equal(1, exit);
+        Assert.Contains($"The copy of NVIDIA's VFX SDK an earlier install made, {InstalledSdk(machine)}, is not usable (", output, StringComparison.Ordinal);
+        Assert.Contains("was not found", error, StringComparison.Ordinal);
 
         // Asked not to: not a word about it, and nothing done.
         Directory.Delete(InstalledSdk(machine), recursive: true);
@@ -696,11 +760,10 @@ public class InstallCommandTests
         Assert.Contains($"Kept: {InstalledSdk(machine)}, which 'nvhdr install' did not make.", output, StringComparison.Ordinal);
         Assert.Equal([Path.Combine("VideoFX", "share", "guide.pdf")], FilesUnder(InstalledSdk(machine)));
 
-        // With no SDK found it is not replaced by a download either, and the install says it is no SDK.
+        // With no SDK found it is kept all the same, and the install says it is no SDK.
         (exit, output, _) = machine.Invoke("install", "--layer", built);
         Assert.Equal(1, exit);
         Assert.Contains($"Kept: {InstalledSdk(machine)}, which 'nvhdr install' did not make, though it is not a usable SDK (", output, StringComparison.Ordinal);
-        Assert.Empty(machine.Downloaded);
         Assert.Equal([Path.Combine("VideoFX", "share", "guide.pdf")], FilesUnder(InstalledSdk(machine)));
 
         (exit, output, _) = machine.Invoke("uninstall");
@@ -710,7 +773,7 @@ public class InstallCommandTests
     }
 
     [Fact]
-    public void One_nvhdr_at_a_time_installs_the_sdk_and_what_an_interrupted_download_left_goes_when_it_starts()
+    public void One_nvhdr_at_a_time_installs_the_sdk_and_uninstalling_takes_the_lock_file_away()
     {
         if (OperatingSystem.IsWindows())
         {
@@ -719,39 +782,31 @@ public class InstallCommandTests
 
         var machine = new FakeMachine();
         var built = MakeLayer(machine);
+        var sdk = MakeSdk(machine);
         var cache = Path.Combine(machine.CacheHome, "nv-hdr-vk");
-        var wheel = MadeUpWheel.Write(Path.Combine(machine.Scratch, "wheel", "nvidia_vfx.whl"));
-        MadeUpWheel.Serve(machine, wheel);
+        var lockFile = Path.Combine(cache, InstallCommand.SdkLockFileName);
 
         // Another nvhdr installing the SDK: this one installs the layer, and leaves the SDK to it.
-        using (new FileStream(Path.Combine(Directory.CreateDirectory(cache).FullName, FetchSdkCommand.SdkLockFileName), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        Directory.CreateDirectory(cache);
+        using (new FileStream(lockFile, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
         {
-            var (exit, _, error) = machine.Invoke("install", "--layer", built);
+            var (exit, _, error) = machine.Invoke("install", "--layer", built, "--sdk", sdk);
             Assert.Equal(1, exit);
             Assert.True(File.Exists(machine.InstalledLibrary));
             Assert.Contains("another nvhdr is installing NVIDIA's SDK now", error, StringComparison.Ordinal);
-            (exit, _, error) = machine.Invoke("fetch-sdk");
-            Assert.Equal(1, exit);
-            Assert.Contains("another nvhdr is installing NVIDIA's SDK now", error, StringComparison.Ordinal);
-            Assert.Empty(machine.Downloaded);
             Assert.False(Directory.Exists(InstalledSdk(machine)));
+
+            // Nor does uninstalling take the lock file from under it.
+            Assert.Equal(0, machine.Invoke("uninstall").Exit);
+            Assert.True(File.Exists(lockFile));
         }
 
-        // What a download stopped by Ctrl+C left, however recent: nobody else can be using it once the lock is held.
-        var abandoned = Directory.CreateDirectory(Path.Combine(cache, "sdk-download-0ld0ld00")).FullName;
-        File.WriteAllText(Path.Combine(abandoned, "nvidia_vfx.whl"), "half a wheel");
-        Assert.Equal(0, machine.Invoke("install", "--layer", built).Exit);
-        Assert.False(Directory.Exists(abandoned));
-        Assert.Single(machine.Downloaded);
-
-        // Also by an install that downloads nothing, and by uninstalling, which takes the lock file with it.
-        Directory.CreateDirectory(abandoned);
-        Assert.Contains("Kept: ", machine.Invoke("install", "--layer", built).Out, StringComparison.Ordinal);
-        Assert.False(Directory.Exists(abandoned));
-        Directory.CreateDirectory(abandoned);
+        // Once it has finished this one installs the SDK, and uninstalling takes the lock file away with the cache.
+        Assert.Equal(0, machine.Invoke("install", "--layer", built, "--sdk", sdk).Exit);
+        Assert.True(Directory.Exists(InstalledSdk(machine)));
+        Assert.True(File.Exists(lockFile));
         Assert.Equal(0, machine.Invoke("uninstall").Exit);
         Assert.False(Directory.Exists(cache));
-        Assert.Single(machine.Downloaded);
     }
 
     [Fact]

@@ -10,14 +10,21 @@ namespace NvHdrVk.Cli;
 /// <c>nvhdr install</c> and <c>nvhdr uninstall</c>: the layer's library goes under the user's data directory, with this
 /// program beside it (the layer runs it to have TrueHDR's tables built outside the game), and the layer's manifest
 /// where the Vulkan loader looks for a user's implicit layers. Everything is under the home directory, which is what
-/// the Steam Runtime container shares with the host. So is the copy of what TrueHDR loads of NVIDIA's VFX
-/// SDK, when an SDK is found on the machine: a game in the container sees nothing of a download under <c>/opt</c> or
-/// on another disk. Nothing else is touched, except that uninstalling also empties the cache of tables.
+/// the Steam Runtime container shares with the host. So is the copy of what TrueHDR loads of NVIDIA's VFX SDK: the
+/// libraries a release includes, once NVIDIA's licence terms for them are accepted, or an SDK on the machine (a game in
+/// the container sees nothing under <c>/opt</c> or on another disk). Nothing else is touched, except that uninstalling
+/// also empties the cache of tables.
 /// </summary>
 internal static class InstallCommand
 {
+    /// <summary>The switch that accepts NVIDIA's licence terms without asking, for a script.</summary>
+    public const string AcceptSwitch = "accept-nvidia-license";
+
     /// <summary>The options of <c>install</c> that take no value.</summary>
-    public static readonly string[] Switches = ["no-sdk"];
+    public static readonly string[] Switches = ["no-sdk", AcceptSwitch];
+
+    /// <summary>Where a release has NVIDIA's TrueHDR libraries, beside this program.</summary>
+    internal const string BundledSdkName = "sdk";
 
     /// <summary>Where a development checkout's published layer is, below the directory that holds the solution.</summary>
     private static readonly string[] CheckoutLayer = ["artifacts", "publish", "NvHdrVk.Layer", "release_linux-x64", LayerInstall.LibraryFileName];
@@ -27,6 +34,7 @@ internal static class InstallCommand
         var given = args.Option("layer");
         var givenSdk = args.Option("sdk");
         var withoutSdk = args.Switch("no-sdk");
+        var accepted = args.Switch(AcceptSwitch);
         args.EnsureAllConsumed();
         if (givenSdk is not null && withoutSdk)
         {
@@ -52,6 +60,23 @@ internal static class InstallCommand
             host.Error.WriteLine(given is not null
                 ? $"nvhdr: {source} is not there."
                 : $"nvhdr: {LayerInstall.LibraryFileName} was not found beside nvhdr or in a checkout's artifacts. Build it with 'dotnet publish src/NvHdrVk.Layer -c Release -r linux-x64', or say where it is with --layer.");
+            return CommandDispatcher.ExitCheckFailed;
+        }
+
+        // The TrueHDR libraries a release includes are NVIDIA's, which may be installed only for someone who accepts
+        // NVIDIA's terms for them. Nothing else is installed without them either: the layer would convert nothing.
+        // Run from the installed copy, the SDK beside nvhdr is the copy an install made once they were accepted.
+        var bundledSdk = Path.Combine(host.BaseDirectory, BundledSdkName);
+        var ownCopy = File.Exists(Path.Combine(bundledSdk, SdkSubset.MarkerFileName));
+        string? broken = null;
+        var bundled = withoutSdk || givenSdk is not null || ownCopy || !Directory.Exists(bundledSdk) ? null : SdkLocator.At(bundledSdk, host.System.FileExists, out broken);
+        if (broken is not null)
+        {
+            host.Error.WriteLine($"nvhdr: note: {bundledSdk}, the SDK this release includes, is not usable ({broken}): unpack the release again.");
+        }
+
+        if (bundled is not null && !NvidiaTermsAccepted(host, bundled, accepted))
+        {
             return CommandDispatcher.ExitCheckFailed;
         }
 
@@ -130,8 +155,8 @@ internal static class InstallCommand
         var sdkInstalled = true;
         if (!withoutSdk)
         {
-            using var held = FetchSdkCommand.HoldSdkLock(host);
-            sdkInstalled = held is not null && InstallSdk(host, givenSdk, host.System.FileExists);
+            using var held = HoldSdkLock(host);
+            sdkInstalled = held is not null && InstallSdk(host, givenSdk ?? (bundled is null ? null : bundledSdk), host.System.FileExists);
         }
 
         host.Out.WriteLine();
@@ -147,16 +172,47 @@ internal static class InstallCommand
     }
 
     /// <summary>
-    /// Copies what TrueHDR loads of NVIDIA's VFX SDK to the data directory, from <paramref name="given"/> or, when
-    /// nobody said, from wherever an SDK is found (<c>NV_HDR_VK_SDK</c>, the settings file, a checkout's <c>lib/</c>,
-    /// NVIDIA's installer location). On a machine with none, and no usable copy from an earlier install, it is
-    /// downloaded from NVIDIA (<see cref="FetchSdkCommand.FromWheel"/>). False when there is no usable SDK where the
-    /// layer looks for it, having said why: the layer is installed all the same, and converts once the SDK is there.
-    /// A copy that fails part-way leaves the one before in place, and is false only for a <paramref name="given"/>
-    /// directory. <paramref name="origin"/> says where a <paramref name="given"/> directory came from, when that is
-    /// not the directory itself (a download, unpacked). The caller holds <see cref="FetchSdkCommand.HoldSdkLock"/>.
+    /// Whether NVIDIA's licence terms for the TrueHDR libraries a release includes are accepted: with
+    /// <c>--accept-nvidia-license</c>, or by the person at the terminal, who is told where the terms are and asked.
+    /// NVIDIA's terms let this project distribute those libraries only to users who accept terms as protective as
+    /// NVIDIA's own. False, having said so, when they are not accepted.
     /// </summary>
-    internal static bool InstallSdk(CliHost host, string? given, Func<string, bool> fileExists, string? origin = null)
+    private static bool NvidiaTermsAccepted(CliHost host, SdkLocation bundled, bool acceptedByOption)
+    {
+        if (acceptedByOption)
+        {
+            return true;
+        }
+
+        host.Out.WriteLine("nv-hdr-vk includes NVIDIA's TrueHDR libraries, from NVIDIA's VFX SDK. They are NVIDIA's software, under");
+        host.Out.WriteLine("NVIDIA's licence terms, not nv-hdr-vk's. The terms are in:");
+        host.Out.WriteLine($"  {Path.Combine(bundled.FeatureDirectory, "license")}");
+        if (host.Ask is not { } ask)
+        {
+            host.Error.WriteLine($"nvhdr: NVIDIA's licence terms have to be accepted to install. Once you have read them, run 'nvhdr install --{AcceptSwitch}'. Nothing was installed.");
+            return false;
+        }
+
+        host.Out.Write("Do you accept NVIDIA's licence terms? [y/N] ");
+        host.Out.Flush();
+        if (ask()?.Trim().ToLowerInvariant() is "y" or "yes")
+        {
+            return true;
+        }
+
+        host.Error.WriteLine("nvhdr: NVIDIA's licence terms were not accepted, so nothing was installed.");
+        return false;
+    }
+
+    /// <summary>
+    /// Copies what TrueHDR loads of NVIDIA's VFX SDK to the data directory, from <paramref name="given"/> (a release's
+    /// own, or one named) or, when there is none, from wherever an SDK is found (<c>NV_HDR_VK_SDK</c>, the settings
+    /// file, a checkout's <c>lib/</c>, NVIDIA's installer location). False when there is no usable SDK where the layer
+    /// looks for it, having said why: the layer is installed all the same, and converts once the SDK is there. A copy
+    /// that fails part-way leaves the one before in place, and is false only for a <paramref name="given"/>
+    /// directory. The caller holds <see cref="HoldSdkLock"/>.
+    /// </summary>
+    internal static bool InstallSdk(CliHost host, string? given, Func<string, bool> fileExists)
     {
         var target = host.Paths.InstalledSdkDirectory!;
         var marker = Path.Combine(target, SdkSubset.MarkerFileName);
@@ -198,30 +254,20 @@ internal static class InstallCommand
                 {
                     host.Out.WriteLine(usable
                         ? $"Kept: {target}, which 'nvhdr install' did not make."
-                        : $"Kept: {target}, which 'nvhdr install' did not make, though it is not a usable SDK ({problem}). Move it away to have the SDK downloaded from NVIDIA.");
+                        : $"Kept: {target}, which 'nvhdr install' did not make, though it is not a usable SDK ({problem}).");
                     return usable;
                 }
 
                 if (usable)
                 {
-                    host.Out.WriteLine($"Kept: {target}, the copy of NVIDIA's VFX SDK an earlier install made. No SDK was found to bring it up to date from; 'nvhdr fetch-sdk' downloads it again.");
+                    host.Out.WriteLine($"Kept: {target}, the copy of NVIDIA's VFX SDK an earlier install made. No SDK was found to bring it up to date from.");
                     return true;
                 }
 
-                host.Out.WriteLine($"The copy of NVIDIA's VFX SDK an earlier install made, {target}, is not usable ({problem}): it is downloaded again.");
-            }
-            else
-            {
-                // TrueHDR's libraries are NVIDIA's, which this project may not ship: each machine downloads them from NVIDIA.
-                host.Out.WriteLine("NVIDIA's VFX SDK, which TrueHDR is part of, is not on this machine: it is downloaded from NVIDIA.");
+                host.Out.WriteLine($"The copy of NVIDIA's VFX SDK an earlier install made, {target}, is not usable ({problem}).");
             }
 
-            if (FetchSdkCommand.FromWheel(host, null))
-            {
-                return true;
-            }
-
-            host.Error.WriteLine("nvhdr: the layer is installed, but without the SDK games are shown as SDR and not converted. 'nvhdr fetch-sdk' downloads it, and 'nvhdr install --sdk <directory>' takes one that is on the machine already.");
+            host.Error.WriteLine("nvhdr: the layer is installed, but NVIDIA's VFX SDK, which TrueHDR is part of, was not found, so games are shown as SDR and not converted. A release includes it: run 'nvhdr install' from an unpacked release, or 'nvhdr install --sdk <directory>' to take an SDK that is on this machine.");
             return false;
         }
 
@@ -243,7 +289,7 @@ internal static class InstallCommand
             var files = SdkSubset.Files(source, d => Directory.Exists(d) ? Directory.GetFiles(d) : []);
             if (UpToDate(files, target))
             {
-                host.Out.WriteLine($"Up to date: {target} (NVIDIA's VFX SDK, the {files.Count} files TrueHDR loads, from {origin ?? source.CoreDirectory})");
+                host.Out.WriteLine($"Up to date: {target} (NVIDIA's VFX SDK, the {files.Count} files TrueHDR loads, from {source.CoreDirectory})");
                 return true;
             }
 
@@ -264,8 +310,7 @@ internal static class InstallCommand
                 bytes += new FileInfo(to).Length;
             }
 
-            var copiedFrom = origin ?? $"{source.CoreDirectory} and {source.FeatureDirectory}";
-            File.WriteAllText(Path.Combine(staging, SdkSubset.MarkerFileName), $"Copied by nvhdr install from {copiedFrom}. NVIDIA's licence terms apply to these files: see {SdkSubset.FeatureDirectory}/license.\n");
+            File.WriteAllText(Path.Combine(staging, SdkSubset.MarkerFileName), $"Copied by nvhdr install from {source.CoreDirectory} and {source.FeatureDirectory}. NVIDIA's licence terms apply to these files: see {SdkSubset.FeatureDirectory}/license.\n");
             if (Directory.Exists(target))
             {
                 Directory.Move(target, old);
@@ -273,7 +318,7 @@ internal static class InstallCommand
 
             Directory.Move(staging, target);
             DeleteTree(old);
-            host.Out.WriteLine($"Installed {target} (NVIDIA's VFX SDK, the {files.Count} files TrueHDR loads, {bytes / (1024 * 1024)} MiB, from {origin ?? source.CoreDirectory})");
+            host.Out.WriteLine($"Installed {target} (NVIDIA's VFX SDK, the {files.Count} files TrueHDR loads, {bytes / (1024 * 1024)} MiB, from {source.CoreDirectory})");
             return true;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -388,7 +433,7 @@ internal static class InstallCommand
                 Directory.Delete(data);
             }
 
-            FetchSdkCommand.RemoveDownloads(host);
+            RemoveSdkLock(host);
             RemoveTables(host);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -399,6 +444,71 @@ internal static class InstallCommand
 
         host.Out.WriteLine("Settings and the log are kept. A game that is running keeps the layer until it exits.");
         return CommandDispatcher.ExitOk;
+    }
+
+    /// <summary>
+    /// Held while NVIDIA's SDK is copied to the data directory, by one nvhdr at a time: two at once would copy over each
+    /// other's half-made copy. Null, having said why, when another nvhdr holds it. Without a cache directory there is
+    /// nothing to hold.
+    /// </summary>
+    internal static IDisposable? HoldSdkLock(CliHost host)
+    {
+        if (host.Paths.CacheDirectory is not { } cache)
+        {
+            return NotHeld.Instance;
+        }
+
+        var path = Path.Combine(cache, SdkLockFileName);
+        try
+        {
+            Directory.CreateDirectory(cache);
+
+            // An exclusive lock (flock) for as long as the file is open: a process that ends, however it ends, lets go.
+            return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        }
+        catch (IOException e) when (e.HResult is EWouldBlock or SharingViolation)
+        {
+            host.Error.WriteLine($"nvhdr: another nvhdr is installing NVIDIA's SDK now ({path} is held). Run this again once it has finished.");
+            return null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            host.Error.WriteLine($"nvhdr: could not open {path}, which one nvhdr at a time holds while it installs NVIDIA's SDK: {e.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>For <c>nvhdr uninstall</c>: removes the lock file, unless an install that is running holds it.</summary>
+    private static void RemoveSdkLock(CliHost host)
+    {
+        if (host.Paths.CacheDirectory is not { } cache || !File.Exists(Path.Combine(cache, SdkLockFileName)))
+        {
+            return;
+        }
+
+        try
+        {
+            using var held = new FileStream(Path.Combine(cache, SdkLockFileName), FileMode.Open, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Held by an install that is running, or not ours to remove: left for the next uninstall.
+        }
+    }
+
+    /// <summary>The lock file, in the cache directory.</summary>
+    internal const string SdkLockFileName = "sdk.lock";
+
+    private const int EWouldBlock = 11;
+    private const int SharingViolation = unchecked((int)0x80070020);
+
+    private sealed class NotHeld : IDisposable
+    {
+        public static readonly NotHeld Instance = new();
+
+        public void Dispose()
+        {
+        }
     }
 
     /// <summary>

@@ -32,7 +32,14 @@ internal sealed class FakeMachine : ISystemProbe
 
     public string SettingsFile => Path.Combine(ConfigHome, "nv-hdr-vk", "settings.json");
 
-    public string BaseDirectory => Path.Combine(_directory, "bin");
+    /// <summary>The directory nvhdr runs from: its own <c>bin</c> unless a test says otherwise.</summary>
+    public string BaseDirectory
+    {
+        get => _baseDirectory ?? Path.Combine(_directory, "bin");
+        set => _baseDirectory = value;
+    }
+
+    private string? _baseDirectory;
 
     /// <summary>A directory of this machine's own, for files a test makes up.</summary>
     public string Scratch => _directory;
@@ -130,25 +137,13 @@ internal sealed class FakeMachine : ISystemProbe
         Files[Path.Combine(directory, "nvvfxtruehdr", "include", "nvVFXTrueHDR.h")] = "#define NVVFXTRUEHDR_VERSION \"1.3.0.0\"\n";
     }
 
-    /// <summary>This machine as a command sees it.</summary>
-    /// <summary>What a program run with the terminal does and exits with; none can be started when this is null.</summary>
-    public Func<string, IReadOnlyList<string>, int?>? Visible { get; set; }
-
-    /// <summary>The programs run with the terminal, in order.</summary>
-    public List<(string Program, string[] Arguments)> Ran { get; } = [];
-
     /// <summary>
-    /// What a download does: writes the file and returns null, or returns why it failed. Null, the default, is a
-    /// machine without a network, on which every download fails.
+    /// What the person at the terminal types when asked, in order, the end of the input once they run out. Null, the
+    /// default, is a standard input that is no terminal, where nothing is asked.
     /// </summary>
-    public Func<string, string, string?>? Downloader { get; set; }
+    public Queue<string>? Answers { get; set; }
 
-    /// <summary>The URLs downloaded, in order.</summary>
-    public List<string> Downloaded { get; } = [];
-
-    /// <summary>NVIDIA's wheel as this machine's nvhdr knows it: the real one unless a test makes up its own.</summary>
-    public SdkWheel.Pin Wheel { get; set; } = SdkWheel.Pinned;
-
+    /// <summary>This machine as a command sees it.</summary>
     public CliHost Host() => new()
     {
         Out = Out,
@@ -159,17 +154,7 @@ internal sealed class FakeMachine : ISystemProbe
         IsWindows = false, // the made-up machine is a Linux one wherever the tests run
         ProgramFile = ProgramFile,
         ControlTimeout = ControlTimeout,
-        RunVisible = (program, arguments) =>
-        {
-            Ran.Add((program, [.. arguments]));
-            return Visible?.Invoke(program, arguments);
-        },
-        Download = (url, path, _) =>
-        {
-            Downloaded.Add(url);
-            return Downloader is null ? "there is no network on this made-up machine" : Downloader(url, path);
-        },
-        Wheel = Wheel,
+        Ask = Answers is { } answers ? () => answers.TryDequeue(out var answer) ? answer : null : null,
         StartDetached = (program, arguments) =>
         {
             Started.Add((program, [.. arguments]));

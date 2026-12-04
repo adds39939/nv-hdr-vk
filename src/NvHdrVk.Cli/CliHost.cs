@@ -35,16 +35,10 @@ internal sealed class CliHost
     public Func<string, IReadOnlyList<string>, string?> StartDetached { get; init; } = DetachedProcess.Start;
 
     /// <summary>
-    /// Runs a program to its end with this program's own terminal, so that what it prints (a download's progress)
-    /// is seen as it comes, and returns its exit code; null when it could not be started.
+    /// Reads one line that the person at the terminal types, in answer to a question; null at the end of the input.
+    /// Null itself when standard input is not a terminal (a script, a pipe): then nothing is asked.
     /// </summary>
-    public Func<string, IReadOnlyList<string>, int?> RunVisible { get; init; } = RunWithTerminal;
-
-    /// <summary>Downloads a URL to a new file, of at most so many bytes; returns null when it was downloaded, else why not.</summary>
-    public Func<string, string, long, string?> Download { get; init; } = (url, path, maxBytes) => HttpDownload.ToFile(url, path, maxBytes);
-
-    /// <summary>NVIDIA's wheel that TrueHDR's libraries are taken from when they are not on the machine.</summary>
-    public SdkWheel.Pin Wheel { get; init; } = SdkWheel.Pinned;
+    public Func<string?>? Ask { get; init; }
 
     /// <summary>Standard input and output as bytes, for pictures piped through <c>nvhdr convert</c>.</summary>
     public Func<Stream> StandardInput { get; init; } = Console.OpenStandardInput;
@@ -69,32 +63,8 @@ internal sealed class CliHost
         IsWindows = OperatingSystem.IsWindows(),
         ProgramFile = RunningProgram(),
         StandardInputFile = FileBehindStandardInput,
+        Ask = Console.IsInputRedirected ? null : Console.ReadLine,
     };
-
-    private static int? RunWithTerminal(string program, IReadOnlyList<string> arguments)
-    {
-        try
-        {
-            var start = new global::System.Diagnostics.ProcessStartInfo(program) { UseShellExecute = false };
-            foreach (var argument in arguments)
-            {
-                start.ArgumentList.Add(argument);
-            }
-
-            using var process = global::System.Diagnostics.Process.Start(start);
-            if (process is null)
-            {
-                return null;
-            }
-
-            process.WaitForExit();
-            return process.ExitCode;
-        }
-        catch (Exception e) when (e is global::System.ComponentModel.Win32Exception or InvalidOperationException)
-        {
-            return null;
-        }
-    }
 
     /// <summary>This process's executable when it is <c>nvhdr</c> itself; null when it is a host running nvhdr's code.</summary>
     internal static string? RunningProgram() =>

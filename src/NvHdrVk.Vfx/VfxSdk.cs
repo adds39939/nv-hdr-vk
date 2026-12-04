@@ -70,7 +70,7 @@ public static class VfxSdk
             }
         }
 
-        return "the NVIDIA VFX SDK with the TrueHDR feature was not found: get it with scripts/fetch-sdk.sh and run nvhdr settings set sdk.path <the directory that holds VideoFX and nvvfxtruehdr>, or set NV_HDR_VK_SDK to it";
+        return "the NVIDIA VFX SDK with the TrueHDR feature was not found: 'nvhdr install' from a release installs it, or run nvhdr settings set sdk.path <the directory that holds VideoFX and nvvfxtruehdr>, or set NV_HDR_VK_SDK to it";
     }
 
     /// <summary>

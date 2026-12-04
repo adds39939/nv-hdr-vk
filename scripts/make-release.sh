@@ -6,9 +6,9 @@
 #   scripts/make-release.sh [version]          -> artifacts/release/nv-hdr-vk-<version>-linux-x64.tar.gz
 #
 # The archive holds the layer, the library that draws its menu, nvhdr, the install guide (INSTALL.md, with the
-# version filled in), the README and the licences: unpack it anywhere and run ./nvhdr install. It holds nothing of
-# NVIDIA's, and the script refuses to make one that does: nvhdr install downloads NVIDIA's VFX SDK from NVIDIA, on
-# the user's machine. Without a version the archive is named after the one nvhdr was built with.
+# version filled in), the README and the licences: unpack it anywhere and run ./nvhdr install. Under sdk/ are NVIDIA's
+# TrueHDR libraries with NVIDIA's licence terms, from NVIDIA's own package (scripts/bundle-truehdr.py), and nothing of
+# NVIDIA's is anywhere else. Without a version the archive is named after the one nvhdr was built with.
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -41,10 +41,11 @@ install -m 644 "$root/README.md" "$root/LICENSE" "$root/LICENSE-EXCEPTION" "$roo
 install -m 644 "$root/src/NvHdrVk.Overlay/Fonts/DejaVu-LICENSE.txt" "$stage/DejaVu-LICENSE.txt"
 sed "s/<version>/$version/g" "$root/INSTALL.md" > "$stage/INSTALL.md"
 chmod 644 "$stage/INSTALL.md"
+"$root/scripts/bundle-truehdr.py" "$stage/sdk"
 
-# Nothing of NVIDIA's, by name and by what the files say of themselves.
-if find "$stage" -type f | grep -Ei 'VideoFX|nvVFX|NVCVImage|nvngx|nvidia-ngx|libcud|libnpp|cudnn|\.pdf$'; then
-    echo "the archive would hold NVIDIA's files (above): not made" >&2
+# NVIDIA's files under sdk/ and nowhere else.
+if find "$stage" -type f -not -path "$stage/sdk/*" | grep -Ei 'VideoFX|nvVFX|NVCVImage|nvngx|nvidia-ngx|libcud|libnpp|cudnn|\.pdf$'; then
+    echo "the archive would hold NVIDIA's files outside sdk/ (above): not made" >&2
     exit 3
 fi
 

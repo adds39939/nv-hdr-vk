@@ -2,23 +2,30 @@
 #
 #   cd packaging/arch && makepkg -si
 #
-# The package puts nvhdr, the layer and the menu's library under /usr/lib/nv-hdr-vk. That is not yet an
-# installed layer: Proton games run in a container that sees the home directory and not /usr, so each user
-# runs `nvhdr install` once (and again after an upgrade), which copies them under ~/.local/share and
-# downloads NVIDIA's TrueHDR libraries from NVIDIA: no package of this project contains them.
+# The package puts nvhdr, the layer, the menu's library and NVIDIA's TrueHDR libraries (from NVIDIA's nvidia-vfx
+# package, which makepkg downloads, by scripts/bundle-truehdr.py) under /usr/lib/nv-hdr-vk. That is not yet an
+# installed layer: Proton games run in a container that sees the home directory and not /usr, so each user runs
+# `nvhdr install` once (and again after an upgrade), which asks them to accept NVIDIA's licence terms and copies
+# it all under ~/.local/share.
 pkgname=nv-hdr-vk
 pkgver=0.1.0
 pkgrel=1
 pkgdesc="RTX HDR for Linux: SDR games in HDR with NVIDIA TrueHDR (a Vulkan layer)"
 arch=('x86_64')
 url="https://github.com/adds39939/nv-hdr-vk"
-license=('GPL-3.0-or-later' 'LicenseRef-nv-hdr-vk-exception')
+license=('GPL-3.0-or-later' 'LicenseRef-nv-hdr-vk-exception' 'LicenseRef-NVIDIA-Software-License-Agreement')
 depends=('glibc' 'gcc-libs' 'vulkan-icd-loader')
-makedepends=('dotnet-sdk>=10' 'clang' 'zlib')
+makedepends=('dotnet-sdk>=10' 'clang' 'zlib' 'python')
 optdepends=('nvidia-utils: TrueHDR (CUDA and NGX come with the driver)'
             'kscreen: nvhdr doctor reads the outputs HDR state with kscreen-doctor')
 options=('!strip' '!debug')
 install=nv-hdr-vk.install
+
+# The wheel scripts/bundle-truehdr.py is pinned to: a zip that is read as it is, never unpacked whole.
+_wheel=nvidia_vfx-0.2.0.0-cp312-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
+source=("https://pypi.nvidia.com/nvidia-vfx/$_wheel")
+sha256sums=('0252866a7b798a6f92c8543443d88f716e8c5bbc6a7ddd77a2754728dada9fa8')
+noextract=("$_wheel")
 
 _root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
@@ -40,6 +47,9 @@ package() {
     install -Dm755 "$cli/nvhdr" "$pkgdir/usr/lib/nv-hdr-vk/nvhdr"
     install -Dm755 "$layer/libVkLayer_nvhdrvk.so" "$pkgdir/usr/lib/nv-hdr-vk/libVkLayer_nvhdrvk.so"
     install -Dm755 "$layer/cimgui.so" "$pkgdir/usr/lib/nv-hdr-vk/cimgui.so"
+    python "$_root/scripts/bundle-truehdr.py" "$pkgdir/usr/lib/nv-hdr-vk/sdk" --wheel "$srcdir/$_wheel"
+    install -d "$pkgdir/usr/share/licenses/nv-hdr-vk"
+    ln -s ../../../lib/nv-hdr-vk/sdk/VideoFX/features/nvvfxtruehdr/license "$pkgdir/usr/share/licenses/nv-hdr-vk/NVIDIA"
     install -d "$pkgdir/usr/bin"
     ln -s ../lib/nv-hdr-vk/nvhdr "$pkgdir/usr/bin/nvhdr"
     install -Dm644 "$_root/README.md" "$pkgdir/usr/share/doc/nv-hdr-vk/README.md"

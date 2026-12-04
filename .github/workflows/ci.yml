@@ -132,7 +132,7 @@ jobs:
           export XDG_DATA_HOME="$RUNNER_TEMP/data"
           export XDG_STATE_HOME="$RUNNER_TEMP/state"
           "$nvhdr" doctor | grep -q "the layer is not installed"
-          # The layer alone: the archive's install below downloads NVIDIA's SDK as a user's would.
+          # The layer alone: the archive's install below installs the SDK the archive includes, as a user's does.
           "$nvhdr" install --no-sdk
           test -f "$XDG_DATA_HOME/nv-hdr-vk/libVkLayer_nvhdrvk.so"
           test -f "$XDG_DATA_HOME/vulkan/implicit_layer.d/nvhdrvk.x86_64.json"
@@ -147,8 +147,17 @@ jobs:
           test ! -e "$XDG_DATA_HOME/nv-hdr-vk"
           test ! -e "$XDG_DATA_HOME/vulkan/implicit_layer.d/nvhdrvk.x86_64.json"
 
-      # The archive a release is: made from what was published above, with nothing of NVIDIA's in it, and enough in
-      # it to go from an unpacked directory to a layer the loader loads, by the install guide's commands.
+      # NVIDIA's package that the archive's TrueHDR libraries come from (423 MiB), downloaded once for the version
+      # scripts/bundle-truehdr.py pins, and checked every time.
+      - name: Keep NVIDIA's package between runs
+        uses: actions/cache@v6
+        with:
+          path: artifacts/cache/truehdr
+          key: truehdr-${{ hashFiles('scripts/bundle-truehdr.py') }}
+
+      # The archive a release is: made from what was published above, with NVIDIA's TrueHDR libraries and their
+      # licence terms under sdk/ and nothing of NVIDIA's anywhere else, and enough in it to go from an unpacked
+      # directory to a layer the loader loads, by the install guide's commands.
       - name: Make the release archive and install from it
         env:
           VERSION: ${{ inputs.version }}
@@ -162,8 +171,12 @@ jobs:
           cat "$archive.sha256"
           tar -tzf "$archive" | sort > contents.txt
           cat contents.txt
-          (! grep -Ei 'VideoFX|nvVFX|NVCVImage|nvngx|nvidia|libcud|libnpp|cudnn|\.pdf$' contents.txt)
-          test "$(grep -c -v '/$' contents.txt)" -eq 9
+          grep -v "^nv-hdr-vk-$version-linux-x64/sdk/" contents.txt > outside.txt
+          (! grep -Ei 'VideoFX|nvVFX|NVCVImage|nvngx|nvidia|libcud|libnpp|cudnn|\.pdf$' outside.txt)
+          test "$(grep -c -v '/$' outside.txt)" -eq 9
+          # The 13 libraries TrueHDR loads, NVIDIA's 5 files of licence terms, and the notice their model licence asks for.
+          test "$(grep -c -E '/sdk/.*[^/]$' contents.txt)" -eq 19
+          grep -q '/sdk/VideoFX/features/nvvfxtruehdr/license/Notice.txt$' contents.txt
           mkdir "$RUNNER_TEMP/unpacked" && tar -xzf "$archive" -C "$RUNNER_TEMP/unpacked"
           cd "$RUNNER_TEMP/unpacked/nv-hdr-vk-$version-linux-x64"
           # The install guide names this version's archive, and no placeholder is left in it.
@@ -174,11 +187,15 @@ jobs:
           export XDG_DATA_HOME="$RUNNER_TEMP/release/data"
           export XDG_STATE_HOME="$RUNNER_TEMP/release/state"
           export XDG_CACHE_HOME="$RUNNER_TEMP/release/cache"
-          # As a user's install does on a machine without the SDK: NVIDIA's wheel is downloaded from NVIDIA's index,
-          # checked, and what TrueHDR loads of it kept under the home directory with NVIDIA's licence terms.
-          ./nvhdr install > install.txt 2>&1 || { cat install.txt; exit 1; }
+          # Run by a script, install installs nothing until NVIDIA's licence terms are accepted, and says how.
+          ./nvhdr install < /dev/null > refused.txt 2>&1 && exit 1 || test $? -eq 1
+          cat refused.txt
+          grep -q "nvhdr install --accept-nvidia-license" refused.txt
+          test ! -e "$XDG_DATA_HOME/nv-hdr-vk"
+          # Accepted: the layer, and what TrueHDR loads under the home directory with NVIDIA's licence terms.
+          ./nvhdr install --accept-nvidia-license > install.txt 2>&1 || { cat install.txt; exit 1; }
           cat install.txt
-          grep -q "from NVIDIA's nvidia-vfx" install.txt
+          grep -q "^Installed $XDG_DATA_HOME/nv-hdr-vk/sdk (NVIDIA's VFX SDK, the 19 files TrueHDR loads, " install.txt
           test -x "$XDG_DATA_HOME/nv-hdr-vk/nvhdr"
           test -f "$XDG_DATA_HOME/nv-hdr-vk/cimgui.so"
           sdk="$XDG_DATA_HOME/nv-hdr-vk/sdk/VideoFX"
@@ -186,12 +203,9 @@ jobs:
           test -f "$sdk/external/cuda/lib/libcudart.so.12"
           test -f "$sdk/features/nvvfxtruehdr/lib/libnvVFXTrueHDR.so"
           test -f "$sdk/features/nvvfxtruehdr/license/NVIDIA-Software-License-Agreement-2025.05.05.pdf"
-          test -z "$(find "$XDG_CACHE_HOME" -maxdepth 2 -name 'sdk-download-*')"
+          test -f "$sdk/features/nvvfxtruehdr/license/Notice.txt"
           NV_HDR_VK=1 NV_HDR_VK_LOG=1 "$GITHUB_WORKSPACE/artifacts/publish/NvHdrVk.TestHost/release_linux-x64/nvhdr-testhost" --cycles 2 --no-window 2> layer.txt
           grep -q "instance 2 destroyed (0 live)" layer.txt
-          # From NGC without the NGC CLI there is no download: a sentence that says what to do, and exit 1.
-          ./nvhdr fetch-sdk --ngc 2> fetch.txt && exit 1 || test $? -eq 1
-          grep -q "the NGC CLI (ngc) could not be started" fetch.txt
           "$XDG_DATA_HOME/nv-hdr-vk/nvhdr" uninstall
           test ! -e "$XDG_DATA_HOME/nv-hdr-vk"
 

@@ -22,22 +22,16 @@ internal static class CommandDispatcher
           nvhdr doctor                      Check this machine: GPU and driver, the NVIDIA VFX SDK, the layer, the
                                             desktop session, each output's HDR state, the settings file. Exit 1
                                             when something is missing
-          nvhdr install [--layer <file>] [--sdk <directory> | --no-sdk]
+          nvhdr install [--layer <file>] [--sdk <directory> | --no-sdk] [--accept-nvidia-license]
                                             Install the Vulkan layer for this user: the library under
                                             ~/.local/share/nv-hdr-vk, this program beside it (the layer runs it
                                             to build TrueHDR's tables) and the layer's manifest under
                                             ~/.local/share/vulkan/implicit_layer.d. A game uses it when started
-                                            with NV_HDR_VK=1 (Steam launch options: NV_HDR_VK=1 %command%). The files
-                                            TrueHDR loads of NVIDIA's VFX SDK (about 120 MiB) are copied there too,
-                                            from --sdk or wherever an SDK is found, so that a game inside the Steam
-                                            Runtime's container finds them; on a machine without the SDK they are
-                                            downloaded from NVIDIA, as fetch-sdk does
-          nvhdr fetch-sdk [--wheel <file> | --ngc [--version <v>] | --core-archive <file> --feature-archive <file>]
-                                            Get the files TrueHDR loads of NVIDIA's VFX SDK and install them: from
-                                            NVIDIA's nvidia-vfx wheel on NVIDIA's package index (423 MiB, no account
-                                            needed), or that wheel downloaded already; or from NGC with the NGC CLI
-                                            (ngc, and an NGC account's key), or the two archives NGC gives. NVIDIA's
-                                            licence terms apply to them
+                                            with NV_HDR_VK=1 (Steam launch options: NV_HDR_VK=1 %command%). The
+                                            TrueHDR libraries of NVIDIA's VFX SDK that a release includes (about
+                                            120 MiB) are copied there too, once NVIDIA's licence terms for them are
+                                            accepted: asked, or with --accept-nvidia-license. --sdk takes them from
+                                            another SDK instead
           nvhdr uninstall                   Remove those files and the cache of tables. Settings are kept
           nvhdr settings show [--game <g>]  The settings in force, as JSON: defaults, the settings file, the game's
                                             profile and NV_HDR_VK_* variables, in that order
@@ -133,7 +127,6 @@ internal static class CommandDispatcher
                 BuildTableCommand.CommandName => BuildTableCommand.Switches,
                 CtlCommand.CommandName => CtlCommand.Switches,
                 "install" => InstallCommand.Switches,
-                FetchSdkCommand.CommandName => FetchSdkCommand.Switches,
                 _ => default(ReadOnlySpan<string>),
             };
             var rest = new Arguments(args.AsSpan(1), switches);
@@ -144,7 +137,6 @@ internal static class CommandDispatcher
                 "doctor" => DoctorCommand.Run(rest, host),
                 "install" => InstallCommand.Install(rest, host),
                 "uninstall" => InstallCommand.Uninstall(rest, host),
-                FetchSdkCommand.CommandName => FetchSdkCommand.Run(rest, host),
                 "convert" => ConvertCommand.Run(rest, host),
                 "bench" => BenchCommand.Run(rest, host),
                 TrueHdrCheck.CommandName => TrueHdrCheck.Run(rest, host),

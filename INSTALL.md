@@ -10,7 +10,9 @@ cd nv-hdr-vk-<version>-linux-x64
 ./nvhdr install
 ```
 
-This also downloads NVIDIA's TrueHDR libraries, about 440 MB, the first time.
+The release includes NVIDIA's TrueHDR libraries, which are under NVIDIA's licence terms, in
+`sdk/VideoFX/features/nvvfxtruehdr/license`. The install asks you to accept them first.
+
 To update, do the same with the new version: your settings are kept.
 
 ## Use

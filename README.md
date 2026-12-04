@@ -33,8 +33,9 @@ cd nv-hdr-vk-<version>-linux-x64
 ./nvhdr install
 ```
 
-This installs for your user only and downloads NVIDIA's TrueHDR libraries from NVIDIA. To update,
-do the same with the new release: your settings are kept.
+This installs for your user only. The release includes NVIDIA's TrueHDR libraries, under NVIDIA's
+licence terms: the install asks you to accept them first (`--accept-nvidia-license` accepts them in
+a script). To update, do the same with the new release: your settings are kept.
 
 `nvhdr` is then at `~/.local/share/nv-hdr-vk/nvhdr`. To run it by name, link it into your `PATH`:
 
@@ -113,8 +114,9 @@ and tests it, then publishes it with the commits since the previous version.
 ## Licence
 
 GPL-3.0-or-later ([LICENSE](LICENSE)), with an exception that allows combining it with NVIDIA's SDK
-and driver ([LICENSE-EXCEPTION](LICENSE-EXCEPTION)). NVIDIA's software stays under NVIDIA's terms
-and is not part of this project.
+and driver ([LICENSE-EXCEPTION](LICENSE-EXCEPTION)). The NVIDIA libraries in a release's `sdk/` are
+NVIDIA's software, under NVIDIA's licence terms that come with them. They are not part of this
+project and its licence does not cover them.
 
 nv-hdr-vk is not affiliated with or endorsed by NVIDIA. NVIDIA, RTX and TrueHDR are trademarks of
 NVIDIA Corporation.

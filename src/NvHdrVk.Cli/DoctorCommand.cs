@@ -226,8 +226,8 @@ internal static class DoctorCommand
             var installed = host.Paths.InstalledSdkDirectory;
             var inTheWay = installed is not null && Directory.Exists(installed) && !host.System.FileExists(Path.Combine(installed, SdkSubset.MarkerFileName));
             report.Problem(inTheWay
-                ? $"the SDK with the TrueHDR feature was not found, and {installed}, which 'nvhdr install' did not make, is in the way: move it away and 'nvhdr install' downloads the SDK from NVIDIA. Without it nothing is converted: games are shown inside HDR as SDR"
-                : "the SDK with the TrueHDR feature was not found: 'nvhdr install' or 'nvhdr fetch-sdk' downloads it from NVIDIA, 'nvhdr install --sdk <directory>' takes one that is on this machine, and NV_HDR_VK_SDK or sdk.path say where one is. Without it nothing is converted: games are shown inside HDR as SDR");
+                ? $"the SDK with the TrueHDR feature was not found, and {installed}, which 'nvhdr install' did not make, is in the way: move it away and run 'nvhdr install' from a release, which includes the SDK. Without it nothing is converted: games are shown inside HDR as SDR"
+                : "the SDK with the TrueHDR feature was not found: 'nvhdr install' from a release installs it, 'nvhdr install --sdk <directory>' takes one that is on this machine, and NV_HDR_VK_SDK or sdk.path say where one is. Without it nothing is converted: games are shown inside HDR as SDR");
             return false;
         }
 
