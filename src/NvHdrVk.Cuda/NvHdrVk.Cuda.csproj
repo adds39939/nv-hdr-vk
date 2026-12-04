@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>NvHdrVk.Cuda</RootNamespace>
+    <AssemblyName>NvHdrVk.Cuda</AssemblyName>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <!-- The CUDA driver API (libcuda.so.1, part of the NVIDIA driver), loaded at run time. Nothing from the CUDA
+       toolkit is referenced or needed to build. -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\NvHdrVk.Core\NvHdrVk.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="NvHdrVk.Cuda.Tests" />
+    <!-- TrueHdrEffect checks images before it enqueues anything (CudaImage.Validate), as the stream does. -->
+    <InternalsVisibleTo Include="NvHdrVk.Vfx" />
+    <InternalsVisibleTo Include="NvHdrVk.Vfx.Tests" />
+  </ItemGroup>
+
+</Project>

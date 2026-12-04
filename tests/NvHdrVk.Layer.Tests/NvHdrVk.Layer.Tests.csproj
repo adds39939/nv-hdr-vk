@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>NvHdrVk.Layer.Tests</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- As in NvHdrVk.Core.Tests: blocking collections keep the per-thread allocation counter exact. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3.mtp-off" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The made-up device of the converter's tests, here as the device below the made-up chain. -->
+    <Compile Include="..\NvHdrVk.Vulkan.Tests\Support\FakeVulkan.cs" Link="Support\FakeVulkan.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NvHdrVk.Core\NvHdrVk.Core.csproj" />
+    <ProjectReference Include="..\..\src\NvHdrVk.Pipeline\NvHdrVk.Pipeline.csproj" />
+    <ProjectReference Include="..\..\src\NvHdrVk.Vulkan\NvHdrVk.Vulkan.csproj" />
+    <!-- The layer's own code, run in this process against a made-up chain: no loader, no GPU. -->
+    <ProjectReference Include="..\..\src\NvHdrVk.Layer\NvHdrVk.Layer.csproj" />
+    <ProjectReference Include="..\..\src\NvHdrVk.TestHost\NvHdrVk.TestHost.csproj" />
+  </ItemGroup>
+
+</Project>

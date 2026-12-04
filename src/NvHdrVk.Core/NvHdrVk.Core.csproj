@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>NvHdrVk.Core</RootNamespace>
+    <AssemblyName>NvHdrVk.Core</AssemblyName>
+    <!-- For the control channel's server, which calls libc itself (Control/ControlServer.cs says why): source-generated
+         LibraryImport needs it. Nothing else in Core uses pointers. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="NvHdrVk.Core.Tests" />
+  </ItemGroup>
+
+</Project>

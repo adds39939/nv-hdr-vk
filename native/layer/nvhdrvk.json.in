@@ -1,0 +1,21 @@
+{
+  "file_format_version": "1.2.1",
+  "layer": {
+    "name": "VK_LAYER_NVHDRVK_sdr_to_hdr",
+    "type": "GLOBAL",
+    "library_path": "@LIBRARY_PATH@",
+    "library_arch": "64",
+    "api_version": "1.4.0",
+    "implementation_version": "1",
+    "description": "nv-hdr-vk: SDR to HDR conversion",
+    "functions": {
+      "vkNegotiateLoaderLayerInterfaceVersion": "vkNegotiateLoaderLayerInterfaceVersion"
+    },
+    "enable_environment": {
+      "NV_HDR_VK": "1"
+    },
+    "disable_environment": {
+      "DISABLE_NV_HDR_VK": "1"
+    }
+  }
+}

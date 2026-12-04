@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>NvHdrVk.Overlay</RootNamespace>
+    <AssemblyName>NvHdrVk.Overlay</AssemblyName>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Vortice.Vulkan" />
+    <!-- Dear ImGui. The package brings cimgui.so for linux-x64, which lands beside whatever is published
+         with this library; it is never found by name: ImGuiLibrary loads it from the path its host gives it. -->
+    <PackageReference Include="Hexa.NET.ImGui" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NvHdrVk.Core\NvHdrVk.Core.csproj" />
+    <ProjectReference Include="..\NvHdrVk.Vulkan\NvHdrVk.Vulkan.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="NvHdrVk.Overlay.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The checked-in SPIR-V (native/shaders/build.sh regenerates it): a build needs no shader compiler. -->
+    <EmbeddedResource Include="..\..\native\shaders\spirv\menu.*.spv" LogicalName="NvHdrVk.Overlay.Shaders.%(Filename)%(Extension)" />
+    <!-- DejaVu Sans, the Latin part of it (scripts/make-menu-font.sh; its licence is beside it). In the library, so
+         that the menu has its letters wherever the library is. -->
+    <EmbeddedResource Include="Fonts\DejaVuSans-menu.ttf" LogicalName="NvHdrVk.Overlay.Fonts.menu.ttf" />
+  </ItemGroup>
+
+</Project>

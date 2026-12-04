@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>NvHdrVk.Vfx</RootNamespace>
+    <AssemblyName>NvHdrVk.Vfx</AssemblyName>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <!-- The NVIDIA VFX SDK is never referenced here: it is proprietary, lives outside the repository and is loaded at
+       run time from the directory NvHdrVk.Core's SdkLocator finds (VfxSdk, VfxLibraries). -->
+
+  <ItemGroup>
+    <ProjectReference Include="..\NvHdrVk.Core\NvHdrVk.Core.csproj" />
+    <ProjectReference Include="..\NvHdrVk.Cuda\NvHdrVk.Cuda.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="NvHdrVk.Vfx.Tests" />
+  </ItemGroup>
+
+</Project>

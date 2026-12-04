@@ -1,0 +1,14 @@
+post_install() {
+    echo "nv-hdr-vk: as the user who plays, run 'nvhdr install' (and again after each upgrade):"
+    echo "  it copies the layer under ~/.local/share, where games in the Steam Runtime's container see it,"
+    echo "  and downloads NVIDIA's TrueHDR libraries. 'nvhdr doctor' checks the machine."
+    echo "  Then start a game with NV_HDR_VK=1 (Steam launch options: NV_HDR_VK=1 %command%)."
+}
+
+post_upgrade() {
+    echo "nv-hdr-vk: run 'nvhdr install' again as the user who plays, to bring the copy under ~/.local/share up to date."
+}
+
+pre_remove() {
+    echo "nv-hdr-vk: 'nvhdr uninstall', run as each user before removing the package, takes away the copy under ~/.local/share."
+}

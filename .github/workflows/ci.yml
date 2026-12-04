@@ -1,0 +1,205 @@
+name: CI
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  # The release workflow runs all of this first, for the version its tag names, and publishes the archive it keeps.
+  workflow_call:
+    inputs:
+      version:
+        description: The version to build, as the release's tag says it without the v (1.0.0). Left out, Directory.Build.props says.
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  build-test:
+    name: Build and test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    # A clean run takes a few minutes; a hung test must not hold a runner for the 6-hour default.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build
+        run: dotnet build NvHdrVk.slnx -c Release
+
+      - name: Test
+        run: dotnet test NvHdrVk.slnx -c Release --no-build
+
+  native-aot:
+    name: NativeAOT publish and the layer through a loader (linux-x64)
+    runs-on: ubuntu-latest
+    needs: build-test
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      # clang and zlib for NativeAOT; the Vulkan headers for the C harness; the loader and Mesa's software device so
+      # that the layer is loaded by a real loader here too (a hosted runner has no GPU and no display). For the
+      # keyboard listeners: libwayland's server library, headers and scanner for the stand-in compositor, and an X
+      # server to throw away with the library that presses keys on it.
+      - name: Install prerequisites
+        run: >
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends
+          clang zlib1g-dev libvulkan-dev libvulkan1 mesa-vulkan-drivers binutils
+          pkg-config libwayland-dev libwayland-bin libwayland-client0 xvfb libxcb1 libxcb-xtest0
+
+      - name: Publish
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          version=(${VERSION:+"-p:Version=$VERSION"})
+          dotnet publish src/NvHdrVk.Cli -c Release -r linux-x64 "${version[@]}"
+          dotnet publish src/NvHdrVk.Layer -c Release -r linux-x64 "${version[@]}"
+          dotnet publish src/NvHdrVk.TestHost -c Release -r linux-x64 "${version[@]}"
+
+      - name: Build the layer harness
+        run: tools/layer-harness/build.sh
+
+      # The published library under the C stand-in for a loader (signals, unloading, threads, fork, cost per present),
+      # and under the real loader where the machine can. Here the built files must be there: nothing is skipped for
+      # want of them. Tests that need a window still skip.
+      - name: Test the published layer
+        env:
+          NV_HDR_VK_TEST_REQUIRE_ARTIFACTS: 1
+        run: dotnet test tests/NvHdrVk.Layer.Tests -c Release --logger "console;verbosity=normal"
+
+      - name: Build the stand-in compositor
+        run: tools/wayland-keys/build.sh
+
+      # The keyboard listeners on real connections: libwayland against the stand-in compositor, libxcb against an
+      # Xvfb the tests start. Here both must be there: nothing is skipped for want of them.
+      - name: Test the keyboard listeners
+        env:
+          NV_HDR_VK_TEST_REQUIRE_ARTIFACTS: 1
+        run: dotnet test tests/NvHdrVk.Input.Tests -c Release --logger "console;verbosity=normal"
+
+      # The shader converter, the pipeline and the menu's renderer on Mesa's software device: every pixel against the
+      # CPU reference or the golden pictures, on a second implementation of Vulkan. (The build-and-test job above has
+      # no Vulkan device: there these skip.)
+      - name: Test the converter, the pipeline and the menu on lavapipe
+        run: |
+          dotnet test tests/NvHdrVk.Vulkan.Tests -c Release --logger "console;verbosity=normal"
+          dotnet test tests/NvHdrVk.Pipeline.Tests -c Release --logger "console;verbosity=normal"
+          dotnet test tests/NvHdrVk.Overlay.Tests -c Release --logger "console;verbosity=normal"
+
+      - name: Smoke test the native binary
+        run: |
+          nvhdr=artifacts/publish/NvHdrVk.Cli/release_linux-x64/nvhdr
+          export XDG_CONFIG_HOME="$RUNNER_TEMP/config"
+          export XDG_DATA_HOME="$RUNNER_TEMP/data"
+          export XDG_STATE_HOME="$RUNNER_TEMP/state"
+          "$nvhdr" --version
+          "$nvhdr" settings path
+          "$nvhdr" settings set hdr.peakNits 800
+          "$nvhdr" settings set --game vkcube hdr.sdrTransfer gamma22
+          "$nvhdr" settings show | grep -q '"peakNits": 800'
+          "$nvhdr" settings unset hdr.peakNits
+          # A hosted runner has no NVIDIA GPU, SDK or display: doctor must say so and exit 1, not crash.
+          "$nvhdr" doctor && exit 1 || test $? -eq 1
+          # The same for the commands that need TrueHDR: a sentence and exit 1.
+          "$nvhdr" bench 2> bench.txt && exit 1 || test $? -eq 1
+          grep -q "TrueHDR cannot be used here" bench.txt
+
+      # Install for a made-up user, let the loader find the layer where install put it, and remove it again.
+      - name: Install, load and uninstall the layer
+        run: |
+          nvhdr=artifacts/publish/NvHdrVk.Cli/release_linux-x64/nvhdr
+          testhost=artifacts/publish/NvHdrVk.TestHost/release_linux-x64/nvhdr-testhost
+          export XDG_CONFIG_HOME="$RUNNER_TEMP/config"
+          export XDG_DATA_HOME="$RUNNER_TEMP/data"
+          export XDG_STATE_HOME="$RUNNER_TEMP/state"
+          "$nvhdr" doctor | grep -q "the layer is not installed"
+          # The layer alone: the archive's install below downloads NVIDIA's SDK as a user's would.
+          "$nvhdr" install --no-sdk
+          test -f "$XDG_DATA_HOME/nv-hdr-vk/libVkLayer_nvhdrvk.so"
+          test -f "$XDG_DATA_HOME/vulkan/implicit_layer.d/nvhdrvk.x86_64.json"
+          "$nvhdr" doctor | grep -q "installed: $XDG_DATA_HOME/nv-hdr-vk/libVkLayer_nvhdrvk.so"
+          NV_HDR_VK=1 NV_HDR_VK_LOG=1 "$testhost" --cycles 3 --no-window 2> layer.txt
+          cat layer.txt
+          grep -q "instance 3 destroyed (0 live)" layer.txt
+          "$testhost" --cycles 3 --no-window 2> off.txt
+          # (A check that a text is absent is in parentheses: bash's -e passes over a failed command negated with !.)
+          (! grep -q "nvhdr\[" off.txt)
+          "$nvhdr" uninstall
+          test ! -e "$XDG_DATA_HOME/nv-hdr-vk"
+          test ! -e "$XDG_DATA_HOME/vulkan/implicit_layer.d/nvhdrvk.x86_64.json"
+
+      # The archive a release is: made from what was published above, with nothing of NVIDIA's in it, and enough in
+      # it to go from an unpacked directory to a layer the loader loads, by the install guide's commands.
+      - name: Make the release archive and install from it
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          nvhdr=artifacts/publish/NvHdrVk.Cli/release_linux-x64/nvhdr
+          version="${VERSION:-$("$nvhdr" --version | awk '{print $2}' | cut -d+ -f1)}"
+          # The tool knows the version it is released as.
+          "$nvhdr" --version | grep -q "^nvhdr $version+"
+          archive=$(scripts/make-release.sh "$version")
+          test "$(basename "$archive")" = "nv-hdr-vk-$version-linux-x64.tar.gz"
+          cat "$archive.sha256"
+          tar -tzf "$archive" | sort > contents.txt
+          cat contents.txt
+          (! grep -Ei 'VideoFX|nvVFX|NVCVImage|nvngx|nvidia|libcud|libnpp|cudnn|\.pdf$' contents.txt)
+          test "$(grep -c -v '/$' contents.txt)" -eq 9
+          mkdir "$RUNNER_TEMP/unpacked" && tar -xzf "$archive" -C "$RUNNER_TEMP/unpacked"
+          cd "$RUNNER_TEMP/unpacked/nv-hdr-vk-$version-linux-x64"
+          # The install guide names this version's archive, and no placeholder is left in it.
+          grep -q "^# Installing nv-hdr-vk $version$" INSTALL.md
+          grep -q "tar xf nv-hdr-vk-$version-linux-x64.tar.gz" INSTALL.md
+          (! grep -q '<version>' INSTALL.md)
+          export XDG_CONFIG_HOME="$RUNNER_TEMP/release/config"
+          export XDG_DATA_HOME="$RUNNER_TEMP/release/data"
+          export XDG_STATE_HOME="$RUNNER_TEMP/release/state"
+          export XDG_CACHE_HOME="$RUNNER_TEMP/release/cache"
+          # As a user's install does on a machine without the SDK: NVIDIA's wheel is downloaded from NVIDIA's index,
+          # checked, and what TrueHDR loads of it kept under the home directory with NVIDIA's licence terms.
+          ./nvhdr install > install.txt 2>&1 || { cat install.txt; exit 1; }
+          cat install.txt
+          grep -q "from NVIDIA's nvidia-vfx" install.txt
+          test -x "$XDG_DATA_HOME/nv-hdr-vk/nvhdr"
+          test -f "$XDG_DATA_HOME/nv-hdr-vk/cimgui.so"
+          sdk="$XDG_DATA_HOME/nv-hdr-vk/sdk/VideoFX"
+          test -f "$sdk/lib/libVideoFX.so"
+          test -f "$sdk/external/cuda/lib/libcudart.so.12"
+          test -f "$sdk/features/nvvfxtruehdr/lib/libnvVFXTrueHDR.so"
+          test -f "$sdk/features/nvvfxtruehdr/license/NVIDIA-Software-License-Agreement-2025.05.05.pdf"
+          test -z "$(find "$XDG_CACHE_HOME" -maxdepth 2 -name 'sdk-download-*')"
+          NV_HDR_VK=1 NV_HDR_VK_LOG=1 "$GITHUB_WORKSPACE/artifacts/publish/NvHdrVk.TestHost/release_linux-x64/nvhdr-testhost" --cycles 2 --no-window 2> layer.txt
+          grep -q "instance 2 destroyed (0 live)" layer.txt
+          # From NGC without the NGC CLI there is no download: a sentence that says what to do, and exit 1.
+          ./nvhdr fetch-sdk --ngc 2> fetch.txt && exit 1 || test $? -eq 1
+          grep -q "the NGC CLI (ngc) could not be started" fetch.txt
+          "$XDG_DATA_HOME/nv-hdr-vk/nvhdr" uninstall
+          test ! -e "$XDG_DATA_HOME/nv-hdr-vk"
+
+      - name: Keep the release archive
+        uses: actions/upload-artifact@v7
+        with:
+          name: nv-hdr-vk-linux-x64
+          path: |
+            artifacts/release/*.tar.gz
+            artifacts/release/*.tar.gz.sha256
+          if-no-files-found: error

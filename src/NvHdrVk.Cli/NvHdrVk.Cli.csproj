@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>NvHdrVk.Cli</RootNamespace>
+    <AssemblyName>nvhdr</AssemblyName>
+    <PublishAot>true</PublishAot>
+    <OptimizationPreference>Speed</OptimizationPreference>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NvHdrVk.Core\NvHdrVk.Core.csproj" />
+    <ProjectReference Include="..\NvHdrVk.Cuda\NvHdrVk.Cuda.csproj" />
+    <ProjectReference Include="..\NvHdrVk.Vfx\NvHdrVk.Vfx.csproj" />
+  </ItemGroup>
+
+  <!-- The layer's manifest, which 'nvhdr install' fills in with where it put the library. -->
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\native\layer\nvhdrvk.json.in" LogicalName="NvHdrVk.Cli.LayerManifest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="NvHdrVk.Core.Tests" />
+    <InternalsVisibleTo Include="NvHdrVk.Vfx.Tests" />
+  </ItemGroup>
+
+</Project>

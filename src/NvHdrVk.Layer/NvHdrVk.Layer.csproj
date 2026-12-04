@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <RootNamespace>NvHdrVk.Layer</RootNamespace>
+    <!-- NativeAOT names the shared library after the assembly and adds no "lib" prefix. -->
+    <AssemblyName>libVkLayer_nvhdrvk</AssemblyName>
+    <!-- CA1707 (no underscores in an assembly name): the name is Vulkan's convention for a layer library. -->
+    <NoWarn>$(NoWarn);CA1707</NoWarn>
+    <OutputType>Library</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <!-- A runtime that lives in someone else's process : no background GC thread, no server GC, nothing that
+       is only useful to a program that owns its process. -->
+  <PropertyGroup Label="NativeAOT">
+    <PublishAot>true</PublishAot>
+    <NativeLib>Shared</NativeLib>
+    <OptimizationPreference>Speed</OptimizationPreference>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredCompilation>false</TieredCompilation>
+    <StackTraceSupport>false</StackTraceSupport>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <EventSourceSupport>false</EventSourceSupport>
+    <DebuggerSupport>false</DebuggerSupport>
+    <MetricsSupport>false</MetricsSupport>
+  </PropertyGroup>
+
+  <!-- The loader closes a layer's library when the last instance is destroyed (a launcher's or DXVK's probing
+       instance, for one). Nothing stops dlclose from unmapping a NativeAOT library, and its runtime and threads
+       would then run in memory that is gone. So the library is marked
+       as one that is never unloaded. -->
+  <ItemGroup>
+    <LinkerArg Include="-Wl,-z,nodelete" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\NvHdrVk.Core\NvHdrVk.Core.csproj" />
+    <ProjectReference Include="..\NvHdrVk.Vulkan\NvHdrVk.Vulkan.csproj" />
+    <ProjectReference Include="..\NvHdrVk.Pipeline\NvHdrVk.Pipeline.csproj" />
+    <ProjectReference Include="..\NvHdrVk.Input\NvHdrVk.Input.csproj" />
+    <ProjectReference Include="..\NvHdrVk.Overlay\NvHdrVk.Overlay.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="NvHdrVk.Layer.Tests" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,129 @@
+name: Release
+
+# A tag that names a version makes a release of the commit it is on:
+#
+#   git tag v1.0.0 && git push origin v1.0.0
+#
+# Everything CI runs is run first, for that version; then the release is made on GitHub with the archive, its
+# checksum and the install guide, and notes that are the commits since the version before. A
+# tag with a suffix (v1.0.0-rc.1) makes a pre-release. Run by hand (Actions, Release, Run workflow) it does all of
+# that but make the release, and keeps the notes and the files it would have published as the run's
+# release-preview artifact.
+
+on:
+  push:
+    tags: ['v[0-9]*.[0-9]*.[0-9]*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: The version to preview (1.0.0). Nothing is published.
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+# One release per tag at a time; a second push of the same tag waits rather than racing the first.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  version:
+    name: Read the version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+      tag: ${{ steps.read.outputs.tag }}
+      prerelease: ${{ steps.read.outputs.prerelease }}
+    steps:
+      - id: read
+        env:
+          WANTED: ${{ inputs.version }}
+        run: |
+          # The tag pushed, or the version asked for by hand, with or without its v.
+          given="$GITHUB_REF_NAME"
+          [[ "$GITHUB_EVENT_NAME" != workflow_dispatch ]] || given="v${WANTED#v}"
+          if [[ ! "$given" =~ ^v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$ ]]; then
+            echo "::error::'$given' is not a version tag: it should be like v1.0.0, or v1.0.0-rc.1 for a pre-release"
+            exit 1
+          fi
+          {
+            echo "tag=$given"
+            echo "version=${BASH_REMATCH[1]}"
+            echo "prerelease=$([[ -n "${BASH_REMATCH[2]}" ]] && echo true || echo false)"
+          } >> "$GITHUB_OUTPUT"
+
+  ci:
+    name: CI
+    needs: version
+    uses: ./.github/workflows/ci.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+
+  release:
+    name: ${{ github.event_name == 'workflow_dispatch' && 'Preview the release' || 'Make the release' }}
+    needs: [version, ci]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
+      VERSION: ${{ needs.version.outputs.version }}
+      PRERELEASE: ${{ needs.version.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The whole history and its tags: the notes list the commits since the version tagged before.
+          fetch-depth: 0
+
+      - name: Take the archive CI made
+        uses: actions/download-artifact@v8
+        with:
+          name: nv-hdr-vk-linux-x64
+          path: dist
+
+      - name: Write the notes and the install guide
+        run: |
+          archive="dist/nv-hdr-vk-$VERSION-linux-x64.tar.gz"
+          test -f "$archive"
+          test -f "$archive.sha256"
+          (cd dist && sha256sum -c "$(basename "$archive").sha256")
+          # A preview has no tag yet: its notes are those of a tag on this commit.
+          commit=$([[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] && git rev-parse HEAD || echo "$TAG")
+          scripts/release-notes.sh "$TAG" "$commit" > notes.md
+          sed "s/<version>/$VERSION/g" INSTALL.md > dist/INSTALL.md
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
+          ls -l dist
+
+      - name: Keep the preview
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-preview
+          path: |
+            notes.md
+            dist/
+          if-no-files-found: error
+
+      # Made again, the release is brought up to date: a run that failed half-way can simply be run again.
+      - name: Make the release
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          files=("dist/nv-hdr-vk-$VERSION-linux-x64.tar.gz" "dist/nv-hdr-vk-$VERSION-linux-x64.tar.gz.sha256" dist/INSTALL.md)
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            # A draft left by a run that stopped half-way (gh makes a draft, uploads, then publishes) is published now.
+            gh release upload "$TAG" --clobber "${files[@]}"
+            gh release edit "$TAG" --title "nv-hdr-vk $VERSION" --notes-file notes.md --prerelease="$PRERELEASE" --draft=false
+          else
+            gh release create "$TAG" --verify-tag --title "nv-hdr-vk $VERSION" --notes-file notes.md --prerelease="$PRERELEASE" "${files[@]}"
+          fi
+          gh release view "$TAG" --json url --jq .url >> "$GITHUB_STEP_SUMMARY"

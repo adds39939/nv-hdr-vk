@@ -1,0 +1,33 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path=".editorconfig" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path="global.json" />
+    <File Path="nuget.config" />
+    <File Path="README.md" />
+    <File Path=".github/workflows/ci.yml" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/NvHdrVk.Core/NvHdrVk.Core.csproj" />
+    <Project Path="src/NvHdrVk.Cli/NvHdrVk.Cli.csproj" />
+    <Project Path="src/NvHdrVk.Cuda/NvHdrVk.Cuda.csproj" />
+    <Project Path="src/NvHdrVk.Input/NvHdrVk.Input.csproj" />
+    <Project Path="src/NvHdrVk.Vfx/NvHdrVk.Vfx.csproj" />
+    <Project Path="src/NvHdrVk.Vulkan/NvHdrVk.Vulkan.csproj" />
+    <Project Path="src/NvHdrVk.Pipeline/NvHdrVk.Pipeline.csproj" />
+    <Project Path="src/NvHdrVk.Overlay/NvHdrVk.Overlay.csproj" />
+    <Project Path="src/NvHdrVk.Layer/NvHdrVk.Layer.csproj" />
+    <Project Path="src/NvHdrVk.TestHost/NvHdrVk.TestHost.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/NvHdrVk.Core.Tests/NvHdrVk.Core.Tests.csproj" />
+    <Project Path="tests/NvHdrVk.Cuda.Tests/NvHdrVk.Cuda.Tests.csproj" />
+    <Project Path="tests/NvHdrVk.Input.Tests/NvHdrVk.Input.Tests.csproj" />
+    <Project Path="tests/NvHdrVk.Layer.Tests/NvHdrVk.Layer.Tests.csproj" />
+    <Project Path="tests/NvHdrVk.Vfx.Tests/NvHdrVk.Vfx.Tests.csproj" />
+    <Project Path="tests/NvHdrVk.Vulkan.Tests/NvHdrVk.Vulkan.Tests.csproj" />
+    <Project Path="tests/NvHdrVk.Pipeline.Tests/NvHdrVk.Pipeline.Tests.csproj" />
+    <Project Path="tests/NvHdrVk.Overlay.Tests/NvHdrVk.Overlay.Tests.csproj" />
+  </Folder>
+</Solution>

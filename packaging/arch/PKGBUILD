@@ -1,0 +1,49 @@
+# nv-hdr-vk for Arch Linux, built from the checkout this file is in:
+#
+#   cd packaging/arch && makepkg -si
+#
+# The package puts nvhdr, the layer and the menu's library under /usr/lib/nv-hdr-vk. That is not yet an
+# installed layer: Proton games run in a container that sees the home directory and not /usr, so each user
+# runs `nvhdr install` once (and again after an upgrade), which copies them under ~/.local/share and
+# downloads NVIDIA's TrueHDR libraries from NVIDIA: no package of this project contains them.
+pkgname=nv-hdr-vk
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="RTX HDR for Linux: SDR games in HDR with NVIDIA TrueHDR (a Vulkan layer)"
+arch=('x86_64')
+url="https://github.com/adds39939/nv-hdr-vk"
+license=('GPL-3.0-or-later' 'LicenseRef-nv-hdr-vk-exception')
+depends=('glibc' 'gcc-libs' 'vulkan-icd-loader')
+makedepends=('dotnet-sdk>=10' 'clang' 'zlib')
+optdepends=('nvidia-utils: TrueHDR (CUDA and NGX come with the driver)'
+            'kscreen: nvhdr doctor reads the outputs HDR state with kscreen-doctor')
+options=('!strip' '!debug')
+install=nv-hdr-vk.install
+
+_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+
+pkgver() {
+    # What nvhdr will say of itself: the version in the build's properties.
+    sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$_root/Directory.Build.props" | head -n 1
+}
+
+build() {
+    cd "$_root"
+    export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
+    dotnet publish src/NvHdrVk.Layer -c Release -r linux-x64
+    dotnet publish src/NvHdrVk.Cli -c Release -r linux-x64
+}
+
+package() {
+    local layer="$_root/artifacts/publish/NvHdrVk.Layer/release_linux-x64"
+    local cli="$_root/artifacts/publish/NvHdrVk.Cli/release_linux-x64"
+    install -Dm755 "$cli/nvhdr" "$pkgdir/usr/lib/nv-hdr-vk/nvhdr"
+    install -Dm755 "$layer/libVkLayer_nvhdrvk.so" "$pkgdir/usr/lib/nv-hdr-vk/libVkLayer_nvhdrvk.so"
+    install -Dm755 "$layer/cimgui.so" "$pkgdir/usr/lib/nv-hdr-vk/cimgui.so"
+    install -d "$pkgdir/usr/bin"
+    ln -s ../lib/nv-hdr-vk/nvhdr "$pkgdir/usr/bin/nvhdr"
+    install -Dm644 "$_root/README.md" "$pkgdir/usr/share/doc/nv-hdr-vk/README.md"
+    install -Dm644 "$_root/LICENSE-EXCEPTION" "$pkgdir/usr/share/licenses/nv-hdr-vk/LICENSE-EXCEPTION"
+    install -Dm644 "$_root/THIRD-PARTY-NOTICES.md" "$pkgdir/usr/share/licenses/nv-hdr-vk/THIRD-PARTY-NOTICES.md"
+    install -Dm644 "$_root/src/NvHdrVk.Overlay/Fonts/DejaVu-LICENSE.txt" "$pkgdir/usr/share/licenses/nv-hdr-vk/DejaVu-LICENSE.txt"
+}

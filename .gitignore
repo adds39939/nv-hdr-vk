@@ -1,0 +1,35 @@
+# Build output
+artifacts/
+[Bb]in/
+[Oo]bj/
+[Pp]ublish/
+*.nupkg
+*.snupkg
+
+# NVIDIA VFX SDK (proprietary, downloaded locally by scripts/fetch-sdk.sh, never committed)
+/lib/
+
+# Frame dumps, converted images and other local outputs
+/out/
+*.r10
+
+# Test results and coverage
+TestResults/
+*.trx
+coverage*.xml
+*.coverage
+
+# IDE and editor state
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.swp
+*~
+.DS_Store
+
+# makepkg leaves these beside the PKGBUILD
+/packaging/arch/pkg/
+/packaging/arch/src/
+/packaging/arch/*.pkg.tar.*

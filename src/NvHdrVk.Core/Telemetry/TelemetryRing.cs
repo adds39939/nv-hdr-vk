@@ -1,0 +1,56 @@
+using NvHdrVk.Core.Collections;
+
+namespace NvHdrVk.Core.Telemetry;
+
+/// <summary>
+/// Lock-free hand-off of frame records from the present thread to whoever writes them out. The present thread never
+/// waits: when the reader falls behind, records are dropped and counted.
+/// </summary>
+public sealed class TelemetryRing : ITelemetrySink
+{
+    private readonly SpscRing<FrameRecord> _ring;
+    private long _dropped;
+
+    public TelemetryRing(int capacity)
+    {
+        _ring = new SpscRing<FrameRecord>(capacity);
+    }
+
+    public int Capacity => _ring.Capacity;
+
+    public int Count => _ring.Count;
+
+    public long Dropped => Volatile.Read(ref _dropped);
+
+    /// <summary>Producer only.</summary>
+    public bool TryWrite(in FrameRecord record)
+    {
+        if (_ring.TryEnqueue(record))
+        {
+            return true;
+        }
+
+        Volatile.Write(ref _dropped, _dropped + 1);
+        return false;
+    }
+
+    /// <summary>Producer only.</summary>
+    public void Write(in FrameRecord record) => TryWrite(record);
+
+    /// <summary>Consumer only.</summary>
+    public bool TryRead(out FrameRecord record) => _ring.TryDequeue(out record);
+
+    /// <summary>Consumer only: writes everything queued to <paramref name="writer"/>.</summary>
+    public int DrainTo(TelemetryCsvWriter writer)
+    {
+        ArgumentNullException.ThrowIfNull(writer);
+        var n = 0;
+        while (_ring.TryDequeue(out var record))
+        {
+            writer.Write(record);
+            n++;
+        }
+
+        return n;
+    }
+}

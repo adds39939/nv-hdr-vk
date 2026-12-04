@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>NvHdrVk.Vfx.Tests</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- As in NvHdrVk.Core.Tests: blocking collections keep the per-thread allocation counter exact. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <!-- Dynamic PGO off in this test host. Under the JIT, re-compiling a LibraryImport stub at a higher tier binds the
+         P/Invoke again, and binding hands the resolver a newly allocated library name on the calling thread: a few
+         dozen bytes that land in a zero-allocation window by chance (found in the sibling project frame-motion-plus).
+         The published NativeAOT binaries have no tiers and are unaffected. -->
+    <TieredPGO>false</TieredPGO>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit.v3.mtp-off" />
+    <PackageReference Include="xunit.runner.visualstudio" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\NvHdrVk.Core\NvHdrVk.Core.csproj" />
+    <ProjectReference Include="..\..\src\NvHdrVk.Cuda\NvHdrVk.Cuda.csproj" />
+    <ProjectReference Include="..\..\src\NvHdrVk.Vfx\NvHdrVk.Vfx.csproj" />
+    <ProjectReference Include="..\..\src\NvHdrVk.Cli\NvHdrVk.Cli.csproj" />
+  </ItemGroup>
+
+</Project>

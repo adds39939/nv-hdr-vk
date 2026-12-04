@@ -1,0 +1,24 @@
+* text=auto eol=lf
+
+*.cs      text diff=csharp
+*.csproj  text
+*.slnx    text
+*.props   text
+*.targets text
+*.json    text
+*.md      text diff=markdown
+*.yml     text
+*.sh      text eol=lf
+*.c       text
+*.h       text
+*.glsl    text
+*.vert    text
+*.frag    text
+*.comp    text
+
+*.png binary
+*.jpg binary
+*.so  binary
+*.dll binary
+*.spv binary
+*.r10 binary
