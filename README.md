@@ -74,6 +74,24 @@ nvhdr ctl set hdr.peakNits 800         # in the game that is running now
 The picture's settings can also be set for one launch, in launch options: `NV_HDR_VK_PEAK_NITS=800`,
 `NV_HDR_VK_SATURATION=-20` and so on.
 
+## With nv-vfg-vk
+
+[nv-vfg-vk](https://github.com/adds39939/nv-vfg-vk) generates frames between a game's own, two to
+four times its frame rate. With both, frames are generated first and each of them is then
+converted to HDR. These launch options keep that order:
+
+```sh
+NV_VFG_VK=1 VK_INSTANCE_LAYERS=VK_LAYER_NVHDRVK_sdr_to_hdr:$VK_INSTANCE_LAYERS %command%
+```
+
+A Windows game also needs `PROTON_ENABLE_WAYLAND=1`, as above. With `NV_VFG_VK=1 NV_HDR_VK=1`
+instead, which of the two comes first is chance, and with nv-hdr-vk first no frames are generated.
+`$VK_INSTANCE_LAYERS` keeps any layers you name there for every game.
+
+<p align="center">
+  <a href="https://github.com/adds39939/nv-vfg-vk"><img src="assets/check-out-nv-vfg-vk.svg" alt="Check out nv-vfg-vk: Frame generation for Linux" width="347" height="104"></a>
+</p>
+
 ## Troubleshooting
 
 `nvhdr doctor` checks the GPU, the driver, TrueHDR, the layer and the display, and says what to
@@ -102,9 +120,6 @@ dotnet publish src/NvHdrVk.Cli -c Release -r linux-x64
 
 The TrueHDR tests need an NVIDIA graphics card and the SDK in `lib/` (`scripts/fetch-sdk.sh`, with
 an NGC account). Without them, those tests are skipped.
-
-To release, tag a version: `git tag v1.0.0 && git push origin v1.0.0`. The Release workflow builds
-and tests it, then publishes it with the commits since the previous version.
 
 ## More
 

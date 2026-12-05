@@ -263,6 +263,28 @@ public class DoctorDesktopTests
     }
 
     /// <summary>
+    /// With nv-vfg-vk installed as well, doctor gives the launch options that have both in the order that works:
+    /// nv-vfg-vk turned on by its variable, this layer named in <c>VK_INSTANCE_LAYERS</c>, which puts it below.
+    /// </summary>
+    [Fact]
+    public void With_nv_vfg_vk_installed_too_the_launch_options_for_both_are_given()
+    {
+        var machine = FakeMachine.Healthy();
+        var (_, output, _) = machine.Invoke("doctor");
+        Assert.DoesNotContain("nv-vfg-vk is installed too", output, StringComparison.Ordinal);
+
+        machine.Files[Path.Combine(Path.GetDirectoryName(machine.InstalledManifest)!, "nvvfgvk.x86_64.json")] =
+            """{ "file_format_version": "1.0.0", "layer": { "name": "VK_LAYER_NVVFGVK_frame_generation" } }""";
+        var (exit, said, _) = machine.Invoke("doctor");
+        Assert.Equal(0, exit);
+        Assert.Contains(
+            "nv-vfg-vk is installed too. For both in one game, frames generated first and each of them converted to HDR, its launch options: "
+                + "NV_VFG_VK=1 VK_INSTANCE_LAYERS=VK_LAYER_NVHDRVK_sdr_to_hdr:$VK_INSTANCE_LAYERS %command%. "
+                + "Turned on by their own variables, which of the two is nearer the game is chance, and above nv-vfg-vk this layer hands it HDR pictures, which have no frames generated",
+            Lines(said, "note"));
+    }
+
+    /// <summary>
     /// The Steam Runtime's container hides the user's directory of layers and lists the host's layers in one of its
     /// own, under its own names: there the layer is installed all the same.
     /// </summary>
