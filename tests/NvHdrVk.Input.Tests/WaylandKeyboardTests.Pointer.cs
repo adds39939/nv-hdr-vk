@@ -224,15 +224,17 @@ public sealed partial class WaylandKeyboardTests
         rig.Tell("enter 0");
         AwaitPointers(rig, 1);
 
-        // Over the title bar, pressed: the keyboard of the picture's surface knows of no pointer.
+        // Over the title bar, pressed: the keyboard of the picture's surface knows of no pointer, and one made for no
+        // surface in particular takes it wherever it is, as before. Each keyboard has the events read by its own last
+        // poll, and the game's thread reads them when it will: a present polls that last keyboard before these two,
+        // so it is waited for as well.
         rig.Tell("pointer-enter 0 12 8 1");
         rig.Tell(string.Create(CultureInfo.InvariantCulture, $"button 0 {ButtonLeft} 1"));
-        Until(() => onDecoration.Mouse.Buttons == PointerButtons.Left, "the press on the second surface was not heard by its keyboard");
+        Until(
+            () => onDecoration.Mouse.Buttons == PointerButtons.Left && rig.Keyboard.Mouse.Inside,
+            "the press on the second surface was not heard by its keyboard, or the pointer by the one made for no surface");
         Assert.Equal((true, 12f, 8f), (onDecoration.Mouse.Inside, onDecoration.Mouse.X, onDecoration.Mouse.Y));
         Assert.Equal(default, onPicture.Mouse);
-
-        // One made for no surface in particular takes it wherever it is, as before.
-        Assert.True(rig.Keyboard.Mouse.Inside);
 
         // It moves on to the picture: now that keyboard has it, and the other has not.
         rig.Tell(string.Create(CultureInfo.InvariantCulture, $"button 0 {ButtonLeft} 0"));
