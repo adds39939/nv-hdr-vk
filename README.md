@@ -85,7 +85,8 @@ NV_VFG_VK=1 VK_INSTANCE_LAYERS=VK_LAYER_NVHDRVK_sdr_to_hdr:$VK_INSTANCE_LAYERS %
 ```
 
 A Windows game also needs `PROTON_ENABLE_WAYLAND=1`, as above. With `NV_VFG_VK=1 NV_HDR_VK=1`
-instead, which of the two comes first is chance, and with nv-hdr-vk first no frames are generated.
+instead, which of the two comes first is chance. With nv-hdr-vk first, nv-vfg-vk 1.2.0 and later
+generate frames from the HDR picture, with the menu in them, and earlier versions generate none.
 `$VK_INSTANCE_LAYERS` keeps any layers you name there for every game.
 
 <p align="center">

@@ -539,7 +539,7 @@ internal static class DoctorCommand
         if (names.Contains(LayerInstall.FrameGenerationLayerName))
         {
             report.Note($"nv-vfg-vk is installed too. For both in one game, frames generated first and each of them converted to HDR, its launch options: {LayerInstall.WithFrameGenerationLaunchOptions}. "
-                + "Turned on by their own variables, which of the two is nearer the game is chance, and above nv-vfg-vk this layer hands it HDR pictures, which have no frames generated");
+                + "Turned on by their own variables, which of the two is nearer the game is chance. Above nv-vfg-vk this layer hands it HDR10 pictures, with this layer's menu in them: nv-vfg-vk generates frames from them from 1.2.0, and none before");
         }
     }
 

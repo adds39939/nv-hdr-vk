@@ -263,8 +263,9 @@ public class DoctorDesktopTests
     }
 
     /// <summary>
-    /// With nv-vfg-vk installed as well, doctor gives the launch options that have both in the order that works:
-    /// nv-vfg-vk turned on by its variable, this layer named in <c>VK_INSTANCE_LAYERS</c>, which puts it below.
+    /// With nv-vfg-vk installed as well, doctor gives the launch options that have both in the order it recommends:
+    /// nv-vfg-vk turned on by its variable, this layer named in <c>VK_INSTANCE_LAYERS</c>, which puts it below. It
+    /// says what the other order does, which depends on nv-vfg-vk's version.
     /// </summary>
     [Fact]
     public void With_nv_vfg_vk_installed_too_the_launch_options_for_both_are_given()
@@ -280,7 +281,7 @@ public class DoctorDesktopTests
         Assert.Contains(
             "nv-vfg-vk is installed too. For both in one game, frames generated first and each of them converted to HDR, its launch options: "
                 + "NV_VFG_VK=1 VK_INSTANCE_LAYERS=VK_LAYER_NVHDRVK_sdr_to_hdr:$VK_INSTANCE_LAYERS %command%. "
-                + "Turned on by their own variables, which of the two is nearer the game is chance, and above nv-vfg-vk this layer hands it HDR pictures, which have no frames generated",
+                + "Turned on by their own variables, which of the two is nearer the game is chance. Above nv-vfg-vk this layer hands it HDR10 pictures, with this layer's menu in them: nv-vfg-vk generates frames from them from 1.2.0, and none before",
             Lines(said, "note"));
     }
 
