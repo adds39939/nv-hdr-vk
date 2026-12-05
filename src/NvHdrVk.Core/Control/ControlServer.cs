@@ -568,8 +568,6 @@ public sealed unsafe partial class ControlServer : IDisposable
             return;
         }
 
-        Volatile.Write(ref _listen, -1);
-
         // The name goes first, so that nobody finds it and is refused. Not in the child of a fork: there the file
         // is the parent's socket, which is still listening.
         var mine = (_forkMark == null || *_forkMark != 0) && Libc.GetPid() == _ownerProcessId;
@@ -580,6 +578,9 @@ public sealed unsafe partial class ControlServer : IDisposable
                 _ = Libc.Unlink(name);
             }
         }
+
+        // Closed only once the name is gone: whoever sees IsOpen false, on any thread, finds no file either.
+        Volatile.Write(ref _listen, -1);
 
         foreach (var client in _clients)
         {
