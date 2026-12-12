@@ -343,6 +343,10 @@ public sealed unsafe partial class LayerControlTests
             {
                 File.Delete(path);
             }
+
+            // What was saved is what the process goes by until it reads the file again, and the settings are other
+            // tests' too. Asking for the keys there already are reads it, and writes nothing.
+            LayerControl.Live!.DefaultHotkeys();
         }
     }
 
