@@ -45,8 +45,8 @@
  *   relative <seat> <dx> <dy>  the mouse moves by so much: zwp_relative_pointer_v1.relative_motion, to whoever has
  *                              the pointer
  *   shell <seat> on|off        offers zwlr_layer_shell_v1 (version 4), or takes it away; offered at the start
- *   await-overlay <seat> <0|1> answers once a layer surface with the keyboard to itself is mapped, or once none is
- *   overlay <seat>             answers "ok overlay <seat> mapped=<0|1> locked=<0|1> hidden=<0|1> width=<n>
+ *   await-overlay <seat> <0|1> answers once a layer surface that takes input is mapped, or once none is
+ *   overlay <seat>             answers "ok overlay <seat> mapped=<0|1> keys=<0|1> locked=<0|1> hidden=<0|1> width=<n>
  *                              height=<n> layer=<n> anchor=<n> zone=<n> layers=<n>": the mapped layer surface's
  *                              state (its pointer lock active, the cursor hidden over it, its size as its viewport
  *                              states it), and how many layer surfaces clients have
@@ -57,8 +57,11 @@
  * and wl_shm beside it) is configured at its first commit, at the size it asked for or else 1920x1080, and mapped at
  * the first commit with a buffer after its configure was acknowledged. While a mapped one has the keyboard to itself
  * (keyboard_interactivity exclusive), its client has the keyboard and the pointer, and no other client does: the
- * others are sent leave, and enter again when it is unmapped. A client that has a layer surface is otherwise sent
- * neither. The seat is not looked at by the commands about layer surfaces.
+ * others are sent leave, and enter again when it is unmapped. One that takes no keyboard (keyboard_interactivity
+ * none) has the pointer alone, being over everything: the other clients keep the keyboard, and its pointer lock is
+ * never active, as KWin locks a pointer for the active window only ("overlay" says keys=0 and locked=0 for it). A
+ * client that has a layer surface is otherwise sent neither. The seat is not looked at by the commands about layer
+ * surfaces.
  *
  * It also exits when standard input ends, so it cannot outlive the test that started it.
  */
@@ -206,16 +209,17 @@ static void destroy_request(struct wl_client *client, struct wl_resource *resour
 static void map_overlay(struct layer *layer);
 static void unmap_overlay(struct layer *layer);
 
-/* Whether the seat's input goes to this keyboard's or pointer's client: the overlay's alone while one is mapped, and
- * otherwise every client's but one that has a layer surface. */
-static int receives(struct wl_resource *input)
+/* Whether the mapped overlay has the keyboard too: one that asked for none has the pointer alone. */
+static int overlay_keys(void)
 {
-    struct wl_client *client = wl_resource_get_client(input);
-    struct layer *layer;
-    if (overlay != NULL) {
-        return client == wl_resource_get_client(overlay->resource);
-    }
+    return overlay != NULL && overlay->interactivity == KEYBOARD_EXCLUSIVE;
+}
 
+/* Whether this client is one the seat's input goes to while no overlay has it: every client but one that has a layer
+ * surface. */
+static int ordinary(struct wl_client *client)
+{
+    struct layer *layer;
     wl_list_for_each(layer, &layers, link) {
         if (wl_resource_get_client(layer->resource) == client) {
             return 0;
@@ -223,6 +227,29 @@ static int receives(struct wl_resource *input)
     }
 
     return 1;
+}
+
+/* Whether the seat's pointer goes to this pointer's client: the overlay's alone while one is mapped, and otherwise
+ * every client's but one that has a layer surface. */
+static int receives(struct wl_resource *input)
+{
+    struct wl_client *client = wl_resource_get_client(input);
+    if (overlay != NULL) {
+        return client == wl_resource_get_client(overlay->resource);
+    }
+
+    return ordinary(client);
+}
+
+/* The same for a keyboard: the overlay's client alone only while the overlay has the keyboard to itself. */
+static int receives_keys(struct wl_resource *keyboard)
+{
+    struct wl_client *client = wl_resource_get_client(keyboard);
+    if (overlay_keys()) {
+        return client == wl_resource_get_client(overlay->resource);
+    }
+
+    return ordinary(client);
 }
 
 static void surface_attach(struct wl_client *client, struct wl_resource *resource, struct wl_resource *buffer, int32_t x, int32_t y)
@@ -412,7 +439,7 @@ static void send_keymap(struct wl_resource *keyboard)
 
 static void send_enter(struct seat *seat, struct wl_resource *keyboard)
 {
-    struct wl_resource *surface = overlay != NULL && overlay->surface != NULL && wl_resource_get_client(keyboard) == wl_resource_get_client(overlay->resource)
+    struct wl_resource *surface = overlay_keys() && overlay->surface != NULL && wl_resource_get_client(keyboard) == wl_resource_get_client(overlay->resource)
         ? overlay->surface->resource : surface_of(wl_resource_get_client(keyboard));
     struct wl_array keys;
     if (surface == NULL) {
@@ -454,7 +481,7 @@ static void seat_get_keyboard(struct wl_client *client, struct wl_resource *seat
     }
 
     /* A keyboard made while the client already has the focus is told so, as compositors do. */
-    if ((seat->focused || overlay != NULL) && receives(keyboard)) {
+    if ((seat->focused || overlay_keys()) && receives_keys(keyboard)) {
         send_enter(seat, keyboard);
     }
 }
@@ -558,8 +585,9 @@ static void map_overlay(struct layer *layer)
 {
     uint32_t serial = wl_display_next_serial(display);
     struct wl_resource *resource;
+    int keys = layer->interactivity == KEYBOARD_EXCLUSIVE;
     layer->mapped = 1;
-    if (layer->interactivity != KEYBOARD_EXCLUSIVE || overlay != NULL) {
+    if (overlay != NULL) {
         return;
     }
 
@@ -567,7 +595,7 @@ static void map_overlay(struct layer *layer)
         struct seat *seat = &seats[i];
         wl_resource_for_each(resource, &seat->keyboards) {
             struct wl_resource *surface = surface_of(wl_resource_get_client(resource));
-            if (seat->focused && receives(resource) && surface != NULL) {
+            if (keys && seat->focused && receives_keys(resource) && surface != NULL) {
                 wl_keyboard_send_leave(resource, serial, surface);
             }
         }
@@ -585,7 +613,7 @@ static void map_overlay(struct layer *layer)
     for (int i = 0; i < SEATS; i++) {
         struct seat *seat = &seats[i];
         wl_resource_for_each(resource, &seat->keyboards) {
-            if (receives(resource)) {
+            if (keys && receives_keys(resource)) {
                 send_enter(seat, resource);
             }
         }
@@ -597,7 +625,7 @@ static void map_overlay(struct layer *layer)
     }
 
     wl_resource_for_each(resource, &locks) {
-        if (wl_resource_get_user_data(resource) == layer->surface) {
+        if (keys && wl_resource_get_user_data(resource) == layer->surface) {
             zwp_locked_pointer_v1_send_locked(resource);
         }
     }
@@ -608,6 +636,7 @@ static void unmap_overlay(struct layer *layer)
 {
     uint32_t serial = wl_display_next_serial(display);
     struct wl_resource *resource;
+    int keys = layer->interactivity == KEYBOARD_EXCLUSIVE;
     layer->mapped = 0;
     if (overlay != layer) {
         return;
@@ -616,7 +645,7 @@ static void unmap_overlay(struct layer *layer)
     for (int i = 0; i < SEATS; i++) {
         struct seat *seat = &seats[i];
         wl_resource_for_each(resource, &seat->keyboards) {
-            if (receives(resource) && layer->surface != NULL) {
+            if (keys && receives_keys(resource) && layer->surface != NULL) {
                 wl_keyboard_send_leave(resource, serial, layer->surface->resource);
             }
         }
@@ -629,7 +658,7 @@ static void unmap_overlay(struct layer *layer)
     }
 
     wl_resource_for_each(resource, &locks) {
-        if (layer->surface != NULL && wl_resource_get_user_data(resource) == layer->surface) {
+        if (keys && layer->surface != NULL && wl_resource_get_user_data(resource) == layer->surface) {
             zwp_locked_pointer_v1_send_unlocked(resource);
         }
     }
@@ -639,7 +668,7 @@ static void unmap_overlay(struct layer *layer)
     for (int i = 0; i < SEATS; i++) {
         struct seat *seat = &seats[i];
         wl_resource_for_each(resource, &seat->keyboards) {
-            if (seat->focused && receives(resource)) {
+            if (keys && seat->focused && receives_keys(resource)) {
                 send_enter(seat, resource);
             }
         }
@@ -839,7 +868,7 @@ static void bind_viewporter(struct wl_client *client, void *data, uint32_t versi
     wl_resource_set_implementation(resource, &viewporter_implementation, NULL, NULL);
 }
 
-/* zwp_pointer_constraints_v1: a lock is active while its surface is the mapped overlay. */
+/* zwp_pointer_constraints_v1: a lock is active while its surface is the mapped overlay and has the keyboard. */
 static void locked_set_cursor_position_hint(struct wl_client *client, struct wl_resource *resource, wl_fixed_t x, wl_fixed_t y)
 {
     (void)client;
@@ -890,7 +919,7 @@ static void constraints_lock_pointer(struct wl_client *client, struct wl_resourc
     }
     wl_resource_set_implementation(resource, &locked_implementation, state, unlink_resource);
     wl_list_insert(locks.prev, wl_resource_get_link(resource));
-    if (overlay != NULL && overlay->surface == state) {
+    if (overlay_keys() && overlay->surface == state) {
         zwp_locked_pointer_v1_send_locked(resource);
     }
 }
@@ -970,7 +999,7 @@ static void send_key(struct seat *seat, uint32_t code, uint32_t state)
 
     clock_ms++;
     wl_resource_for_each(keyboard, &seat->keyboards) {
-        if (receives(keyboard)) {
+        if (receives_keys(keyboard)) {
             wl_keyboard_send_key(keyboard, serial, clock_ms, code, state);
         }
     }
@@ -1214,7 +1243,7 @@ static void obey(char *line)
 
         seat->focused = 1;
         wl_resource_for_each(resource, &seat->keyboards) {
-            if (receives(resource)) {
+            if (receives_keys(resource)) {
                 send_enter(seat, resource);
             }
         }
@@ -1224,7 +1253,7 @@ static void obey(char *line)
         memset(seat->down, 0, sizeof seat->down);
         wl_resource_for_each(resource, &seat->keyboards) {
             struct wl_resource *surface = surface_of(wl_resource_get_client(resource));
-            if (surface != NULL && receives(resource) && overlay == NULL) {
+            if (surface != NULL && receives_keys(resource) && !overlay_keys()) {
                 wl_keyboard_send_leave(resource, serial, surface);
             }
         }
@@ -1415,14 +1444,14 @@ static void obey(char *line)
         return;
     } else if (strcmp(command, "overlay") == 0) {
         int locked = 0;
-        if (overlay != NULL) {
+        if (overlay_keys()) {
             wl_resource_for_each(resource, &locks) {
                 locked |= wl_resource_get_user_data(resource) == overlay->surface;
             }
         }
         wl_display_flush_clients(display);
-        printf("ok overlay %d mapped=%d locked=%d hidden=%d width=%d height=%d layer=%u anchor=%u zone=%d layers=%d\n", index,
-               overlay != NULL, locked, overlay != NULL && cursor_hidden,
+        printf("ok overlay %d mapped=%d keys=%d locked=%d hidden=%d width=%d height=%d layer=%u anchor=%u zone=%d layers=%d\n", index,
+               overlay != NULL, overlay_keys(), locked, overlay != NULL && cursor_hidden,
                overlay != NULL && overlay->surface != NULL ? overlay->surface->view_width : 0,
                overlay != NULL && overlay->surface != NULL ? overlay->surface->view_height : 0,
                overlay != NULL ? overlay->layer_value : 0, overlay != NULL ? overlay->anchor : 0, overlay != NULL ? overlay->zone : 0,

@@ -22,6 +22,12 @@ namespace NvHdrVk.Input;
 /// is on the display is not something a Wayland client is told, so the menu moves a cursor of its own by as much.
 /// </para>
 /// <para>
+/// Asked to leave the game its keyboard (<see cref="MenuCapture.TakesKeyboard"/> false), the surface takes no keyboard
+/// (<c>keyboard_interactivity</c> none) and the game's window stays the active one: the pointer is the surface's all
+/// the same, being over it, and hidden, and its movement is told. It is not held in place then (KWin locks a pointer
+/// for the active window only), so on a desktop of several displays it can be moved off this one.
+/// </para>
+/// <para>
 /// The connection is this object's alone, so unlike <see cref="WaylandKeyboard"/> it is read here, at each poll,
 /// without waiting: nobody else reads it. Nothing is waited for at all: the surface appears over the next few polls,
 /// as the desktop answers. Every callback touches unmanaged memory only.
@@ -67,6 +73,9 @@ public sealed unsafe class WaylandMenuCapture : MenuCapture
     /// <summary><c>keyboard_interactivity</c> exclusive: the surface has the keyboard to itself while it is shown.</summary>
     private const uint KeyboardExclusive = 1;
 
+    /// <summary><c>keyboard_interactivity</c> none: the surface is never given the keyboard.</summary>
+    private const uint KeyboardNone = 0;
+
     /// <summary><c>zwp_pointer_constraints_v1.lifetime.persistent</c>: locked again whenever the pointer is over it.</summary>
     private const uint LifetimePersistent = 2;
 
@@ -106,10 +115,11 @@ public sealed unsafe class WaylandMenuCapture : MenuCapture
     private readonly WaylandClient _wl;
     private Capture* _capture;
 
-    private WaylandMenuCapture(WaylandClient wl, Capture* capture)
+    private WaylandMenuCapture(WaylandClient wl, Capture* capture, bool keyboard)
     {
         _wl = wl;
         _capture = capture;
+        TakesKeyboard = keyboard;
     }
 
     public override CaptureState State
@@ -150,7 +160,9 @@ public sealed unsafe class WaylandMenuCapture : MenuCapture
     /// is no connection to be had: not Linux, libwayland-client not loaded in this process, or the socket refuses.
     /// Never throws.
     /// </summary>
-    public static WaylandMenuCapture? TryStart(string? socketPath)
+    /// <param name="socketPath">The desktop's socket.</param>
+    /// <param name="keyboard">False leaves the game its keyboard: the capture takes the pointer alone.</param>
+    public static WaylandMenuCapture? TryStart(string? socketPath, bool keyboard = true)
     {
         if (!OperatingSystem.IsLinux() || socketPath is not { Length: > 0 } path || ForkCanary.InChild)
         {
@@ -182,6 +194,7 @@ public sealed unsafe class WaylandMenuCapture : MenuCapture
             var capture = (Capture*)NativeMemory.AllocZeroed((nuint)sizeof(Capture));
             capture->Display = display;
             capture->Descriptor = descriptor;
+            capture->PointerOnly = (byte)(keyboard ? 0 : 1);
 
             // The globals, and a sync whose answer comes after the last of them.
             WlArgument none = default;
@@ -196,7 +209,7 @@ public sealed unsafe class WaylandMenuCapture : MenuCapture
             _ = wl.ProxyAddListener(capture->Registry, _registryListener, capture);
             _ = wl.ProxyAddListener(capture->Sync, _syncListener, capture);
             _ = wl.DisplayFlush(display);
-            return new WaylandMenuCapture(wl, capture);
+            return new WaylandMenuCapture(wl, capture, keyboard);
         }
         catch (OutOfMemoryException)
         {
@@ -602,8 +615,9 @@ public sealed unsafe class WaylandMenuCapture : MenuCapture
     }
 
     /// <summary>
-    /// The surface: a layer surface above everything, over the whole display, with the keyboard to itself, committed
-    /// without a buffer so that the desktop says its size; and the transparent buffer it will be shown with.
+    /// The surface: a layer surface above everything, over the whole display, with the keyboard to itself (or with no
+    /// keyboard, for a capture of the pointer alone), committed without a buffer so that the desktop says its size; and
+    /// the transparent buffer it will be shown with.
     /// </summary>
     private static void Build(WaylandClient wl, Capture* capture)
     {
@@ -645,7 +659,7 @@ public sealed unsafe class WaylandMenuCapture : MenuCapture
         _ = wl.ProxyMarshalArrayFlags(capture->Layer, LayerSetAnchor, null, 1, 0, arguments);
         arguments[0].Int = -1; // over panels too: other surfaces' exclusive zones are not kept clear
         _ = wl.ProxyMarshalArrayFlags(capture->Layer, LayerSetExclusiveZone, null, 1, 0, arguments);
-        arguments[0].UInt = KeyboardExclusive;
+        arguments[0].UInt = capture->PointerOnly != 0 ? KeyboardNone : KeyboardExclusive;
         _ = wl.ProxyMarshalArrayFlags(capture->Layer, LayerSetKeyboardInteractivity, null, 1, 0, arguments);
         _ = wl.ProxyMarshalArrayFlags(capture->Surface, SurfaceCommit, null, wl.ProxyGetVersion(capture->Surface), 0, arguments);
 
@@ -827,7 +841,11 @@ public sealed unsafe class WaylandMenuCapture : MenuCapture
         }
 
         WlArgument argument = default;
-        if ((capabilities & CapabilityKeyboard) != 0 && capture->Keyboard == null)
+        if (capture->PointerOnly != 0)
+        {
+            // The keyboard is the game's: none is asked for.
+        }
+        else if ((capabilities & CapabilityKeyboard) != 0 && capture->Keyboard == null)
         {
             capture->Keyboard = wl.ProxyMarshalArrayFlags(capture->Seat, SeatGetKeyboard, wl.KeyboardInterface, capture->SeatVersion, 0, &argument);
             if (capture->Keyboard != null)
@@ -1194,5 +1212,8 @@ public sealed unsafe class WaylandMenuCapture : MenuCapture
         public byte Buttons;
         public byte OthersDown;
         public byte IsLocked;
+
+        /// <summary>The capture leaves the game its keyboard.</summary>
+        public byte PointerOnly;
     }
 }

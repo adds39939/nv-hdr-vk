@@ -54,9 +54,9 @@ public sealed class WaylandMenuCaptureTests
             }
         }
 
-        public WaylandMenuCapture Begin()
+        public WaylandMenuCapture Begin(bool keyboard = true)
         {
-            var capture = WaylandMenuCapture.TryStart(Compositor.SocketPath);
+            var capture = WaylandMenuCapture.TryStart(Compositor.SocketPath, keyboard);
             Assert.NotNull(capture);
             Capture = capture;
             return capture;
@@ -77,7 +77,7 @@ public sealed class WaylandMenuCaptureTests
             }
         }
 
-        /// <summary>The overlay's state, as the compositor tells it: mapped, locked, hidden, width, height, layer, anchor, zone, layers.</summary>
+        /// <summary>The overlay's state, as the compositor tells it: mapped, keys, locked, hidden, width, height, layer, anchor, zone, layers.</summary>
         public Dictionary<string, int> Overlay()
         {
             var line = Compositor.Query("overlay 0");
@@ -111,6 +111,8 @@ public sealed class WaylandMenuCaptureTests
         // Over the whole display, above everything, with the keyboard to itself; the pointer held and hidden over it.
         var overlay = rig.Overlay();
         Assert.Equal(1, overlay["mapped"]);
+        Assert.Equal(1, overlay["keys"]);
+        Assert.True(capture.TakesKeyboard);
         Assert.Equal(1, overlay["locked"]);
         Assert.Equal(1, overlay["hidden"]);
         Assert.Equal((1920, 1080), (overlay["width"], overlay["height"]));
@@ -178,6 +180,81 @@ public sealed class WaylandMenuCaptureTests
         keysBefore = rig.Game.KeyEvents;
         rig.Compositor.Command(string.Create(CultureInfo.InvariantCulture, $"key 0 {Keys.A} 1"));
         WaitFor(() => rig.Game.KeyEvents > keysBefore, "the game did not hear its keys after the capture");
+    }
+
+    /// <summary>
+    /// A capture of the pointer alone, for a game that draws nothing while the keyboard is not its own: the game keeps
+    /// the keyboard and hears every key, and the mouse and its buttons are the capture's.
+    /// </summary>
+    [Fact]
+    public void A_capture_of_the_pointer_alone_leaves_the_game_its_keyboard()
+    {
+        using var rig = Rig.Start();
+        var leavesBefore = rig.Game.Leaves;
+        var entersBefore = rig.Game.Enters;
+
+        var capture = rig.Begin(keyboard: false);
+        Assert.False(capture.TakesKeyboard);
+        rig.Compositor.Command("await-overlay 0 1", rig.Poll);
+        rig.Until(() => capture.State == CaptureState.Captured && capture.Mouse.Inside, "the capture did not get the pointer");
+
+        // Over the whole display and above everything, as the other kind; with no keyboard, and the pointer hidden
+        // over it but not held: the game's window is still the active one.
+        rig.Until(() => rig.Overlay()["hidden"] == 1, "the pointer was not hidden over the capture");
+        var overlay = rig.Overlay();
+        Assert.Equal((1, 0, 0), (overlay["mapped"], overlay["keys"], overlay["locked"]));
+        Assert.Equal((1920, 1080), (overlay["width"], overlay["height"]));
+        Assert.Equal((3, 15, -1), (overlay["layer"], overlay["anchor"], overlay["zone"]));
+        Assert.False(capture.PointerLocked);
+        Assert.False(capture.Keys.HasFocus);
+        Assert.Null(capture.Problem);
+
+        // Keys are the game's still, and the capture hears none.
+        var gameKeys = rig.Game.KeyEvents;
+        rig.Tell(string.Create(CultureInfo.InvariantCulture, $"key 0 {Keys.Down} 1"));
+        rig.Tell(string.Create(CultureInfo.InvariantCulture, $"key 0 {Keys.Down} 0"));
+        WaitFor(() => rig.Game.KeyEvents >= gameKeys + 2, "the game did not hear its keys under a capture of the pointer alone");
+        rig.Poll();
+        Assert.Equal(0, capture.Keys.PressCount);
+        Assert.False(capture.Keys.IsDown(Keys.Down));
+        Assert.Equal((leavesBefore, entersBefore), (rig.Game.Leaves, rig.Game.Enters));
+
+        // The mouse is the capture's: how far it moves, its buttons and its wheel.
+        float movedX = 0, movedY = 0;
+        var wheel = 0;
+        void Gather()
+        {
+            rig.Poll();
+            movedX += capture.Mouse.MovedX;
+            movedY += capture.Mouse.MovedY;
+            wheel += capture.Mouse.Wheel;
+        }
+
+        rig.Compositor.Command("relative 0 12.5 -4", Gather);
+        rig.Compositor.Command("relative 0 0.5 1", Gather);
+        rig.Compositor.Command("button 0 272 1", Gather);
+        rig.Compositor.Command("axis 0 -15 -120", Gather);
+        var started = Stopwatch.GetTimestamp();
+        while (movedX < 13f || (capture.Mouse.Buttons & PointerButtons.Left) == 0 || wheel == 0)
+        {
+            Gather();
+            Assert.True(Stopwatch.GetElapsedTime(started) < Patience, $"moved {movedX},{movedY} wheel {wheel} buttons {capture.Mouse.Buttons}");
+            Thread.Sleep(1);
+        }
+
+        Assert.Equal((13f, -3f), (movedX, movedY));
+        Assert.Equal(PointerState.WheelNotch, wheel);
+        rig.Tell("button 0 272 0");
+        rig.Until(() => capture.Mouse.Buttons == PointerButtons.None, "the button was not let go of");
+
+        // Given back: the surface is gone, and the keyboard never left the game.
+        capture.Dispose();
+        rig.Compositor.Command("await-overlay 0 0");
+        Assert.Equal(0, rig.Overlay()["layers"]);
+        Assert.Equal((leavesBefore, entersBefore), (rig.Game.Leaves, rig.Game.Enters));
+        gameKeys = rig.Game.KeyEvents;
+        rig.Compositor.Command(string.Create(CultureInfo.InvariantCulture, $"key 0 {Keys.A} 1"));
+        WaitFor(() => rig.Game.KeyEvents > gameKeys, "the game did not hear its keys after the capture");
     }
 
     /// <summary>

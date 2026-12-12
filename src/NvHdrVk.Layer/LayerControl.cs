@@ -73,6 +73,21 @@ internal static class LayerControl
     /// </summary>
     internal const int CaptureTimeoutMs = 1000;
 
+    /// <summary>
+    /// A capture that took the keyboard is given up this soon when the game stopped presenting as it lost the
+    /// keyboard (within <see cref="KeyboardSettleMs"/> of the capture being shown): some games draw nothing while
+    /// their window is not the active one, and would show no menu to work. The game has its keyboard back, and from
+    /// then on the menu takes the pointer alone in this process (<see cref="KeyboardStaysWithGame"/>). A game that
+    /// merely stalls for this long just after the menu opened is taken for one too, and keeps its keyboard for nothing.
+    /// </summary>
+    internal const int DefaultKeyboardTimeoutMs = 300;
+
+    /// <summary><see cref="DefaultKeyboardTimeoutMs"/>, but for tests, whose presents are a test's steps and may be far apart: more than <see cref="CaptureTimeoutMs"/> and no capture is given up for the keyboard's sake.</summary>
+    internal static int KeyboardTimeoutMs { get; set; } = DefaultKeyboardTimeoutMs;
+
+    /// <summary>A game that last presented within this long of losing the keyboard stopped because it lost it.</summary>
+    internal const int KeyboardSettleMs = 500;
+
     private static readonly Lock Gate = new();
     private static LiveSettings? _live;
 
@@ -99,8 +114,10 @@ internal static class LayerControl
     private static bool _captureTried;
     private static bool _captureSaid;
     private static long _capturePolledMs;
+    private static long _captureShownMs;
     private static Timer? _captureTimer;
     private static long _captures;
+    private static int _keyboardStays;
 
     /// <summary>The settings as they are changed while the game runs. Null before the layer has started.</summary>
     public static LiveSettings? Live => Volatile.Read(ref _live);
@@ -125,9 +142,20 @@ internal static class LayerControl
 
     /// <summary>
     /// Makes the menu's capture when the menu opens: by default a Wayland surface of the layer's own, where the game is on
-    /// Wayland. Null where there is none to be had. Tests give one of their own.
+    /// Wayland. Null where there is none to be had. Its second argument is false for a capture of the pointer alone
+    /// (<see cref="KeyboardStaysWithGame"/>). Tests give one of their own.
     /// </summary>
-    internal static Func<GameKeyboard[], MenuCapture?> CaptureFactory { get; set; } = StartCapture;
+    internal static Func<GameKeyboard[], bool, MenuCapture?> CaptureFactory { get; set; } = StartCapture;
+
+    /// <summary>
+    /// The game stopped presenting when the menu took the keyboard from it, so the menu leaves it the keyboard from
+    /// now on and takes the pointer alone: the game is sent the menu's keys too, as on a desktop with no capture.
+    /// </summary>
+    internal static bool KeyboardStaysWithGame
+    {
+        get => Volatile.Read(ref _keyboardStays) != 0;
+        set => Volatile.Write(ref _keyboardStays, value ? 1 : 0);
+    }
 
     /// <summary>The menu takes the keyboard and the pointer while it is open: what <see cref="Configure"/> was told, which tests change.</summary>
     internal static bool CaptureWanted
@@ -436,7 +464,7 @@ internal static class LayerControl
             _captureTried = true;
             try
             {
-                capture = Volatile.Read(ref _captureWanted) != 0 ? CaptureFactory(keyboards) : null;
+                capture = Volatile.Read(ref _captureWanted) != 0 ? CaptureFactory(keyboards, !KeyboardStaysWithGame) : null;
             }
 #pragma warning disable CA1031 // The menu works without it.
             catch (Exception e)
@@ -455,17 +483,30 @@ internal static class LayerControl
             _capture = capture;
             _captureSaid = false;
             Volatile.Write(ref _capturePolledMs, Environment.TickCount64);
-            _captureTimer = new Timer(static _ => WatchCapture(), null, CaptureTimeoutMs, CaptureTimeoutMs / 4);
+
+            // One that has the keyboard is looked at sooner: a game that stops when it loses it shows nothing meanwhile.
+            var every = (capture.TakesKeyboard ? Math.Min(KeyboardTimeoutMs, CaptureTimeoutMs) : CaptureTimeoutMs) / 4;
+            _captureTimer = new Timer(static _ => WatchCapture(), null, every, every);
         }
 
         capture.Poll();
-        Volatile.Write(ref _capturePolledMs, Environment.TickCount64);
+        var now = Environment.TickCount64;
+        Volatile.Write(ref _capturePolledMs, now);
         switch (capture.State)
         {
             case CaptureState.Captured when !_captureSaid:
                 _captureSaid = true;
+                _captureShownMs = now;
                 Interlocked.Increment(ref _captures);
-                LayerLog.Buffer.Write(LogLevel.Info, $"menu: has the keyboard and the pointer while it is open: the game is sent neither");
+                if (capture.TakesKeyboard)
+                {
+                    LayerLog.Buffer.Write(LogLevel.Info, $"menu: has the keyboard and the pointer while it is open: the game is sent neither");
+                }
+                else
+                {
+                    LayerLog.Buffer.Write(LogLevel.Info, $"menu: has the pointer while it is open: the keyboard stays with the game, which is sent the menu's keys too");
+                }
+
                 break;
             case CaptureState.Unavailable or CaptureState.Lost:
                 EndCapture($"menu: the keyboard and the pointer are the game's too: {capture.Problem ?? "the capture ended"}");
@@ -503,19 +544,32 @@ internal static class LayerControl
         }
     }
 
-    /// <summary>The timer's look: a capture the game has stopped polling is given up, unless a present is polling it now.</summary>
+    /// <summary>
+    /// The timer's look: a capture the game has stopped polling is given up, unless a present is polling it now. One
+    /// that the game stopped polling as it lost the keyboard is given up sooner, and the next is of the pointer alone:
+    /// the menu, still open, asks for it as soon as the game presents again.
+    /// </summary>
     private static void WatchCapture()
     {
-        if (Environment.TickCount64 - Volatile.Read(ref _capturePolledMs) < CaptureTimeoutMs || Interlocked.CompareExchange(ref _polling, 1, 0) != 0)
+        if (Environment.TickCount64 - Volatile.Read(ref _capturePolledMs) < Math.Min(KeyboardTimeoutMs, CaptureTimeoutMs) || Interlocked.CompareExchange(ref _polling, 1, 0) != 0)
         {
             return;
         }
 
         try
         {
-            if (_capture is not null && Environment.TickCount64 - Volatile.Read(ref _capturePolledMs) >= CaptureTimeoutMs)
+            var polled = Volatile.Read(ref _capturePolledMs);
+            var idle = Environment.TickCount64 - polled;
+            if (_capture is { TakesKeyboard: true } && _captureSaid && idle >= KeyboardTimeoutMs && polled - _captureShownMs < KeyboardSettleMs)
             {
-                EndCapture(FormattableString.Invariant($"menu: the game has not presented for {CaptureTimeoutMs} ms: the keyboard and the pointer are given back to the desktop"));
+                KeyboardStaysWithGame = true;
+                EndCapture(FormattableString.Invariant($"menu: the game stopped presenting when the menu took the keyboard ({idle} ms without a present): it has the keyboard back, and the menu takes the pointer alone from now on"));
+                _captureTried = false;
+            }
+            else if (_capture is not null && idle >= CaptureTimeoutMs)
+            {
+                var what = _capture.TakesKeyboard ? "the keyboard and the pointer are" : "the pointer is";
+                EndCapture(FormattableString.Invariant($"menu: the game has not presented for {CaptureTimeoutMs} ms: {what} given back to the desktop"));
             }
         }
 #pragma warning disable CA1031 // A timer's thread has nobody to throw to.
@@ -535,13 +589,13 @@ internal static class LayerControl
     /// Wayland (one of its keyboards is a Wayland one), at the socket libwayland would connect to. The layer is in the
     /// game's process, so this is the environment the game's own libwayland read.
     /// </summary>
-    private static MenuCapture? StartCapture(GameKeyboard[] keyboards)
+    private static MenuCapture? StartCapture(GameKeyboard[] keyboards, bool keyboardToo)
     {
         foreach (var keyboard in keyboards)
         {
             if (keyboard is WaylandKeyboard)
             {
-                return WaylandMenuCapture.TryStart(WaylandMenuCapture.SocketPath(Environment.GetEnvironmentVariable));
+                return WaylandMenuCapture.TryStart(WaylandMenuCapture.SocketPath(Environment.GetEnvironmentVariable), keyboardToo);
             }
         }
 

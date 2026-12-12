@@ -69,6 +69,12 @@ public abstract class MenuCapture : IDisposable
     /// <summary>How far it has got.</summary>
     public abstract CaptureState State { get; }
 
+    /// <summary>
+    /// The capture takes the keyboard as well as the pointer. Where it does not, the game keeps the keyboard and is
+    /// sent every key: for a game that stops drawing when the keyboard leaves it, which would show no menu at all.
+    /// </summary>
+    public bool TakesKeyboard { get; protected init; } = true;
+
     /// <summary>What the desktop lacks, or what went wrong, where <see cref="State"/> is <see cref="CaptureState.Unavailable"/> or <see cref="CaptureState.Lost"/>.</summary>
     public string? Problem { get; protected set; }
 

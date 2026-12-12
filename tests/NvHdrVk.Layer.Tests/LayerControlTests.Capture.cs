@@ -15,9 +15,9 @@ public sealed unsafe partial class LayerControlTests
     private FakeCapture OpenWithCapture(ulong swapchain, List<FakeCapture> made, Func<FakeCapture>? make = null)
     {
         LayerControl.CaptureWanted = true;
-        LayerControl.CaptureFactory = keyboards =>
+        LayerControl.CaptureFactory = (keyboards, keyboardToo) =>
         {
-            var capture = make?.Invoke() ?? new FakeCapture();
+            var capture = make?.Invoke() ?? new FakeCapture(keyboard: keyboardToo);
             made.Add(capture);
             return capture;
         };
@@ -39,8 +39,10 @@ public sealed unsafe partial class LayerControlTests
 
     private static void StopCapturing()
     {
-        LayerControl.CaptureFactory = static _ => null;
+        LayerControl.CaptureFactory = static (_, _) => null;
         LayerControl.CaptureWanted = false;
+        LayerControl.KeyboardStaysWithGame = false;
+        LayerControl.KeyboardTimeoutMs = int.MaxValue;
     }
 
     /// <summary>
@@ -235,6 +237,19 @@ public sealed unsafe partial class LayerControlTests
         }
     }
 
+    /// <summary>Waits, with nothing presenting, until the capture is given up; returns how long that took.</summary>
+    private static TimeSpan UntilGivenUp(FakeCapture capture)
+    {
+        var started = Stopwatch.GetTimestamp();
+        while (!capture.Disposed)
+        {
+            Assert.True(Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(10), "the capture was kept with nothing presenting");
+            Thread.Sleep(5);
+        }
+
+        return Stopwatch.GetElapsedTime(started);
+    }
+
     /// <summary>
     /// A game that stops presenting with the menu open does not keep the desktop's keyboard and pointer: the capture
     /// is polled only as the game presents, and a timer gives it up.
@@ -249,20 +264,78 @@ public sealed unsafe partial class LayerControlTests
         try
         {
             var capture = OpenWithCapture(swapchain, made);
-            var started = Stopwatch.GetTimestamp();
-            while (!capture.Disposed)
-            {
-                Assert.True(Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(10), "the capture was kept with nothing presenting");
-                Thread.Sleep(20);
-            }
-
-            Assert.True(Stopwatch.GetElapsedTime(started) >= TimeSpan.FromMilliseconds(LayerControl.CaptureTimeoutMs * 0.9));
+            var waited = UntilGivenUp(capture);
+            Assert.True(waited >= TimeSpan.FromMilliseconds(LayerControl.CaptureTimeoutMs * 0.9), $"given up after {waited.TotalMilliseconds} ms");
+            Assert.False(LayerControl.KeyboardStaysWithGame);
 
             // The menu is still open, on the game's keyboard; the capture is not asked for again while it is.
             Assert.True(LayerMenu.IsOpen);
             Present(swapchain, 0);
             Present(swapchain, 1);
             Assert.Single(made);
+        }
+        finally
+        {
+            StopCapturing();
+        }
+    }
+
+    /// <summary>
+    /// A game that draws nothing while the keyboard is not its own stops presenting the moment the menu takes it, and
+    /// would show no menu to work. It has the keyboard back sooner than a capture is given up for a game that has
+    /// merely stopped, and from then on the menu takes the pointer alone: the game's keyboard works the menu.
+    /// </summary>
+    [Fact]
+    public void A_game_that_stops_when_it_loses_the_keyboard_has_it_back_and_the_menu_takes_the_pointer_alone()
+    {
+        NeedMenu();
+        var swapchain = Create();
+        LayerControl.Attach(_keyboard);
+        var made = new List<FakeCapture>();
+        try
+        {
+            // The rule the other tests go without: their presents are steps, and may be this far apart.
+            LayerControl.KeyboardTimeoutMs = LayerControl.DefaultKeyboardTimeoutMs;
+            var capture = OpenWithCapture(swapchain, made);
+            Assert.True(capture.TakesKeyboard);
+            UntilGivenUp(capture);
+
+            // Given up for the keyboard's sake, which the rule for a game that has merely stopped never says.
+            Assert.True(LayerControl.KeyboardStaysWithGame);
+
+            // With its keyboard back the game presents again, and the menu, still open, takes the pointer alone.
+            Assert.True(LayerMenu.IsOpen);
+            var started = Stopwatch.GetTimestamp();
+            for (var i = 0u; made.Count < 2; i++)
+            {
+                Assert.True(Stopwatch.GetElapsedTime(started) < TimeSpan.FromSeconds(10), "no capture of the pointer alone was asked for");
+                Present(swapchain, i % 3);
+            }
+
+            var pointer = made[1];
+            Assert.False(pointer.TakesKeyboard);
+            Assert.False(pointer.Disposed);
+            Present(swapchain, 0);
+            Assert.True(pointer.Polls > 0);
+
+            // The game's keyboard works the menu, as it does where there is no capture.
+            var page = LayerMenu.Model!.Page;
+            Tap(swapchain, Tab);
+            Assert.NotEqual(page, LayerMenu.Model.Page);
+            TurnTo(swapchain, page);
+
+            // This one is not given up early, though the game stops as soon after it: the keyboard is not why.
+            var waited = UntilGivenUp(pointer);
+            Assert.True(waited >= TimeSpan.FromMilliseconds(LayerControl.CaptureTimeoutMs * 0.9), $"given up after {waited.TotalMilliseconds} ms");
+
+            // Closed and opened again: the pointer alone from the start, with nothing to wait for.
+            Present(swapchain, 0);
+            Tap(swapchain, Escape);
+            Assert.False(LayerMenu.IsOpen);
+            OpenWithTheHotkey(swapchain);
+            Present(swapchain, 2);
+            Assert.Equal(3, made.Count);
+            Assert.False(made[2].TakesKeyboard);
         }
         finally
         {
@@ -280,7 +353,7 @@ public sealed unsafe partial class LayerControlTests
         try
         {
             LayerControl.CaptureWanted = false;
-            LayerControl.CaptureFactory = _ =>
+            LayerControl.CaptureFactory = (_, _) =>
             {
                 asked++;
                 return new FakeCapture();
@@ -309,10 +382,11 @@ public sealed unsafe partial class LayerControlTests
         private float _movedY;
         private PointerButtons _buttons;
 
-        public FakeCapture(CaptureState state = CaptureState.Captured, string? problem = null)
+        public FakeCapture(CaptureState state = CaptureState.Captured, string? problem = null, bool keyboard = true)
         {
             _state = state;
             Problem = problem;
+            TakesKeyboard = keyboard;
         }
 
         public override CaptureState State => Disposed ? CaptureState.Lost : _state;

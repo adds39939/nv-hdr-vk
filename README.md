@@ -106,7 +106,8 @@ fix. The layer's log is `~/.local/state/nv-hdr-vk/layer.log`.
 - TrueHDR itself goes up to 1,000 nits. A higher peak is its picture for 1,000, made brighter to match,
   so middle grey then moves in coarser steps.
 - The menu keeps its keys and clicks from the game only on desktops with the layer-shell protocol
-  (KDE Plasma, Sway, Hyprland).
+  (KDE Plasma, Sway, Hyprland). A game that stops drawing when it loses the keyboard keeps its
+  keys: the menu takes only the mouse from it.
 - AMD and Intel graphics cards have no TrueHDR. Steam installed as a Flatpak has not been tried.
 
 ## Building

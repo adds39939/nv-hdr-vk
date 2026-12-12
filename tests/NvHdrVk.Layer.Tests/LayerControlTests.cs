@@ -30,8 +30,11 @@ public sealed unsafe partial class LayerControlTests : IDisposable
 
     public LayerControlTests()
     {
-        // Every present of these tests looks: they come faster than a game's, and each is one step of a test.
+        // Every present of these tests looks: they come faster than a game's, and each is one step of a test. Steps
+        // may be far apart, so no capture is given up as a game's that stops when it loses the keyboard, but in the
+        // test of that.
         LayerControl.LookEveryNs = 0;
+        LayerControl.KeyboardTimeoutMs = int.MaxValue;
         FakeChain.Reset();
         FakeVulkan.Reset();
         FakeChain.DeviceBelow = true;
@@ -60,6 +63,8 @@ public sealed unsafe partial class LayerControlTests : IDisposable
 
         LayerControl.Detach(_keyboard);
         LayerControl.LookEveryNs = LayerControl.LookIntervalNs;
+        LayerControl.KeyboardTimeoutMs = LayerControl.DefaultKeyboardTimeoutMs;
+        LayerControl.KeyboardStaysWithGame = false;
         _loader.Dispose();
         FakeChain.Reset();
         FakeVulkan.Reset();
