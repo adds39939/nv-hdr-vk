@@ -55,9 +55,6 @@ internal static unsafe class SwapchainHooks
     /// </summary>
     private const uint PassedFlags = 0x40 | 0x80 | 0x200;
 
-    /// <summary>The most TrueHDR writes, whatever the peak is set to.</summary>
-    private const int TrueHdrMaxNits = 1000;
-
     /// <summary>How long a frame dump waits for its frame.</summary>
     private const ulong DumpWaitNs = 5_000_000_000;
 
@@ -580,6 +577,8 @@ internal static unsafe class SwapchainHooks
         converted.Presents++;
         if (!ReferenceEquals(converted.Binding.Table, table) && converted.Binding.TrySetTable(table))
         {
+            // The table in use is the device's current one, or none.
+            converted.TablePeakNits = table is null ? 0 : state.Resources!.Tables.CurrentPeakNits;
             SetMetadata(state, converted, snapshot.Value.Hdr, table is not null);
 
             // Said the first times only, of the first swapchains only: a slider being dragged changes tables many
@@ -1232,10 +1231,10 @@ internal static unsafe class SwapchainHooks
     /// <summary>
     /// Tells the compositor what the pictures of a swapchain go up to, when the device has
     /// <c>VK_EXT_hdr_metadata</c> and the metadata differs from what the swapchain was last given: with TrueHDR
-    /// converting (<paramref name="trueHdr"/>), the peak of the settings but no more than the 1,000 nits it ever
-    /// writes; otherwise the paper white, which SDR shown inside HDR does not go
-    /// above. A compositor may shape its tone curve on it, and one told 2,000 would compress a picture that never
-    /// goes there.
+    /// converting (<paramref name="trueHdr"/>), the peak its table was built for, which is where the table puts white
+    /// (while a table for new settings is on its way that is still the peak from before); otherwise the paper white,
+    /// which SDR shown inside HDR does not go above. A compositor may shape its tone curve on it: one told more than
+    /// the picture goes to would compress it for nothing, and one told less may cut it off.
     /// </summary>
     private static void SetMetadata(DeviceState state, SwapchainState swapchain, in HdrSettings settings, bool trueHdr)
     {
@@ -1248,7 +1247,7 @@ internal static unsafe class SwapchainHooks
         var pattern = LayerMenu.PatternOn(swapchain) == CalibrationPattern.Peak;
         swapchain.StatesPattern = pattern;
         var metadata = pattern ? Hdr10Metadata.ForPeak((int)MenuModel.PatternFieldNits)
-            : trueHdr ? Hdr10Metadata.ForPeak(Math.Min(settings.PeakNits, TrueHdrMaxNits))
+            : trueHdr ? Hdr10Metadata.ForPeak(swapchain.TablePeakNits)
             : Hdr10Metadata.ForSdrInsideHdr(settings);
         if (metadata == swapchain.Metadata)
         {

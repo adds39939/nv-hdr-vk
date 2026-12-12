@@ -236,6 +236,9 @@ internal sealed class SwapchainState(VkSwapchainKHR swapchain, int number, Devic
     /// <summary>The version of the settings snapshot last applied.</summary>
     public long SettingsVersion { get; set; }
 
+    /// <summary>The peak of the settings the table in the binding was built for: what its pictures go up to. 0 with no table.</summary>
+    public int TablePeakNits { get; set; }
+
     /// <summary>The metadata last handed to the swapchain.</summary>
     public Hdr10Metadata Metadata { get; set; }
 

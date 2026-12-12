@@ -57,7 +57,11 @@ effect.Enqueue(input, output);
   do not wait. `Convert` is `Enqueue` that waits for the picture, for tools.
 - The stream must be a blocking one (`nonBlocking: false`). The thread's current CUDA context is
   left as it was found.
-- BGRA input is refused by the SDK; the effect's peak is at most 1,000 nits whatever is asked.
+- BGRA input is refused by the SDK.
+- The effect writes nothing above 1,000 nits. For a higher peak it is given 1,000 and a middle grey
+  lower in proportion, and its picture is to be multiplied by `TrueHdrScale.Of(settings).Gain` in
+  linear light. `TrueHdrTable` and `TrueHdrPictureConverter` do that; with `TrueHdrEffect` alone it
+  is yours to do.
 - With SDK 1.3.0 the conversion depends only on each pixel's colour and the settings.
   `TrueHdrTable.Build(context, settings, table)` fills all 16.7 million colours once
   (64 MiB as `uint`s, entry `TrueHdrTable.IndexOf(r, g, b)`), which is how level 2 uses TrueHDR

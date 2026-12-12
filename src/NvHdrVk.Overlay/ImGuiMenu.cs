@@ -3,6 +3,7 @@ using System.Runtime.InteropServices;
 using Hexa.NET.ImGui;
 using NvHdrVk.Core.Color;
 using NvHdrVk.Core.Settings;
+using NvHdrVk.Core.TrueHdr;
 
 namespace NvHdrVk.Overlay;
 
@@ -599,12 +600,13 @@ public sealed unsafe class ImGuiMenu : IDisposable
         else
         {
             // The desktop's own white is so many nits of a picture (203, or kwinrc's for a Proton game on KDE): its
-            // middle grey beside TrueHDR's, which has no white of its own to set.
+            // middle grey beside TrueHDR's, which has no white of its own to set. TrueHDR's is the one its picture has:
+            // above a peak of 1,000 nits not every middle grey the slider names can be had.
             var half = new Vector2(unit * 0.18f, unit * 0.2f);
             var apart = new Vector2(unit * 0.2f, 0f);
             Luminance(list, model.Display.PictureReference * MenuModel.MiddleGreyOfWhite);
             list.AddRectFilled(centre - apart - half, centre - apart + half, White);
-            Luminance(list, model.Hdr.MiddleGrey);
+            Luminance(list, TrueHdrScale.Of(model.Hdr).MiddleGrey);
             list.AddRectFilled(centre + apart - half, centre + apart + half, White);
         }
 

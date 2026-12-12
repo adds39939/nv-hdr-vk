@@ -1,5 +1,6 @@
 using NvHdrVk.Core.Conversion;
 using NvHdrVk.Core.Settings;
+using NvHdrVk.Core.TrueHdr;
 using NvHdrVk.Cuda;
 
 namespace NvHdrVk.Vfx;
@@ -7,7 +8,8 @@ namespace NvHdrVk.Vfx;
 /// <summary>
 /// TrueHDR for pictures in ordinary memory: an RGBA8 picture in, the HDR10 picture out, with the upload, the run and
 /// the read-back done here. For tools, tests and applications whose frames are not on the GPU; an application that
-/// has its frames in CUDA uses <see cref="TrueHdrEffect"/> directly and copies nothing.
+/// has its frames in CUDA uses <see cref="TrueHdrEffect"/> directly and copies nothing. A peak above the 1,000 nits
+/// the effect writes is had here by multiplying its picture up (<see cref="TrueHdrScale"/>), as the table's is.
 /// <para>One size, fixed when it is created. Not thread-safe. Every call waits for the GPU.</para>
 /// </summary>
 public sealed class TrueHdrPictureConverter : IDisposable
@@ -17,15 +19,17 @@ public sealed class TrueHdrPictureConverter : IDisposable
     private readonly CudaDeviceBuffer _output;
     private readonly CudaSpanTimer _timer;
     private readonly TrueHdrEffect _effect;
+    private TrueHdrScale _scale;
     private bool _disposed;
 
-    private TrueHdrPictureConverter(CudaStream stream, CudaDeviceBuffer input, CudaDeviceBuffer output, CudaSpanTimer timer, TrueHdrEffect effect)
+    private TrueHdrPictureConverter(CudaStream stream, CudaDeviceBuffer input, CudaDeviceBuffer output, CudaSpanTimer timer, TrueHdrEffect effect, TrueHdrScale scale)
     {
         _stream = stream;
         _input = input;
         _output = output;
         _timer = timer;
         _effect = effect;
+        _scale = scale;
     }
 
     public int Width => _effect.Width;
@@ -35,8 +39,11 @@ public sealed class TrueHdrPictureConverter : IDisposable
     /// <summary>Pixels in a picture: the length of both spans given to <see cref="Convert"/>.</summary>
     public int PixelCount => Width * Height;
 
-    /// <summary>The tunables the SDK currently has.</summary>
+    /// <summary>The tunables the SDK currently has: with a peak above 1,000 nits, not the settings' own (<see cref="Scale"/>).</summary>
     public TrueHdrParameters Parameters => _effect.Parameters;
+
+    /// <summary>What the effect's picture is multiplied by to give the settings' peak.</summary>
+    public TrueHdrScale Scale => _scale;
 
     /// <summary>The GPU time of the last run alone (no upload, no read-back), from CUDA events.</summary>
     public long LastRunNanoseconds { get; private set; }
@@ -75,7 +82,7 @@ public sealed class TrueHdrPictureConverter : IDisposable
                 throw;
             }
 
-            return new TrueHdrPictureConverter(stream, input, output, timer, effect);
+            return new TrueHdrPictureConverter(stream, input, output, timer, effect, TrueHdrScale.Of(settings));
         }
         catch
         {
@@ -92,6 +99,7 @@ public sealed class TrueHdrPictureConverter : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         _effect.Apply(settings);
+        _scale = TrueHdrScale.Of(settings);
     }
 
     /// <summary>
@@ -118,6 +126,7 @@ public sealed class TrueHdrPictureConverter : IDisposable
         _timer.End(_stream);
         _stream.CopyImageToHost(_output.AsImage(), hdr);
         LastRunNanoseconds = _timer.WaitElapsedNanoseconds();
+        _scale.Apply(hdr);
     }
 
     /// <summary>Destroys the effect and frees the device memory; both wait for the whole CUDA context.</summary>

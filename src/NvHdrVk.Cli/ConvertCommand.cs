@@ -144,9 +144,11 @@ internal static class ConvertCommand
                 host.Error.WriteLine($"nvhdr: note: {source.LeftOver} bytes after the last whole frame were left out; is --raw {width}x{height} the frames' size?");
             }
 
-            var p = converter.Parameters;
+            // The settings' own numbers, and the middle grey the picture has: above 1,000 nits the effect is given
+            // others, and its picture is multiplied up.
+            var p = session.Settings.Clamped(null);
             report.WriteLine(string.Create(CultureInfo.InvariantCulture,
-                $"{summary.Frames} {(summary.Frames == 1 ? "picture" : "pictures")} of {width}x{height} to {Describe(output)} as {NameOf(format)}: peak {p.Luminance}, middle grey {p.MiddleGray}, contrast {(int)p.Contrast - HdrLimits.TrueHdrNeutral}, saturation {(int)p.Saturation - HdrLimits.TrueHdrNeutral}, debanding {(p.DebandingOff == 0 ? "on" : "off")}"));
+                $"{summary.Frames} {(summary.Frames == 1 ? "picture" : "pictures")} of {width}x{height} to {Describe(output)} as {NameOf(format)}: peak {p.PeakNits}, middle grey {converter.Scale.MiddleGrey}, contrast {p.Contrast}, saturation {p.Saturation}, debanding {(p.Debanding ? "on" : "off")}"));
             report.WriteLine(summary.Frames == 1
                 ? string.Create(CultureInfo.InvariantCulture, $"mean {summary.LastMean:F1} nits, brightest pixel {summary.Peak:F0} nits, brightest channel {summary.MaxChannel:F0} nits; converted in {summary.MeanGpuMilliseconds:F3} ms on the GPU")
                 : string.Create(CultureInfo.InvariantCulture, $"mean {summary.MeanOfMeans:F1} nits (from {summary.LowestMean:F1} to {summary.HighestMean:F1}), brightest pixel {summary.Peak:F0} nits, brightest channel {summary.MaxChannel:F0} nits; largest change of the mean between two frames {summary.LargestStep:F1} nits; {summary.MeanGpuMilliseconds:F3} ms a frame on the GPU"));

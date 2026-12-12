@@ -363,13 +363,17 @@ public unsafe class TrueHdrEffectTests
         double Nits(uint[] picture, HdrSettings settings) => MiddleNits(Run(picture, settings), Width, Height);
         var d = HdrSettings.Default;
 
-        // Peak: white lands on it, up to 1,000 nits; a flat picture gets no brighter than that whatever is asked
-        // for. Mid tones do not move with the peak.
+        // Peak: white lands on it, up to 1,000 nits. Mid tones do not move with the peak.
         Assert.InRange(Nits(Flat(255), d with { PeakNits = 400 }), 390, 410);
         Assert.InRange(Nits(Flat(255), d with { PeakNits = 650 }), 635, 665);
         Assert.InRange(Nits(Flat(255), d with { PeakNits = 1000 }), 980, 1020);
+        Assert.Equal(Nits(Flat(128), d with { PeakNits = 400 }), Nits(Flat(128), d with { PeakNits = 1000 }), 1.0);
+
+        // Above 1,000 the effect is given 1,000 and a middle grey lower in proportion: its picture is the one asked
+        // for, darker by the factor it is then multiplied by (TrueHdrScale).
         Assert.InRange(Nits(Flat(255), d with { PeakNits = 2000 }), 980, 1020);
-        Assert.Equal(Nits(Flat(128), d with { PeakNits = 400 }), Nits(Flat(128), d with { PeakNits = 2000 }), 1.0);
+        Assert.Equal((1000u, 25u), (effect.Parameters.Luminance, effect.Parameters.MiddleGray));
+        Assert.Equal(Nits(Flat(128), d with { PeakNits = 1000, MiddleGrey = 25 }), Nits(Flat(128), d with { PeakNits = 2000 }), 6);
 
         // Middle grey is the nits that code 128 comes out at; white stays on the peak.
         Assert.InRange(Nits(Flat(128), d with { MiddleGrey = 10 }), 9, 11);
@@ -418,7 +422,7 @@ public unsafe class TrueHdrEffectTests
         rig.Stream.CopyImageFromHost(Flat(128), rig.Input.AsImage());
         var wild = HdrSettings.Default with { PeakNits = 1_000_000, MiddleGrey = -5, Contrast = 9999, Saturation = int.MinValue, Debanding = true };
         using var effect = TrueHdrEffect.Load(rig.Stream, rig.Input.AsImage(), rig.Output.AsImage(), wild);
-        Assert.Equal(new TrueHdrParameters(Contrast: 200, Saturation: 0, MiddleGray: 10, Luminance: 2000, DebandingOff: 0), effect.Parameters);
+        Assert.Equal(new TrueHdrParameters(Contrast: 200, Saturation: 0, MiddleGray: 10, Luminance: 1000, DebandingOff: 0), effect.Parameters);
         effect.Enqueue(rig.Input.AsImage(), rig.Output.AsImage());
 
         effect.Apply(HdrSettings.Default with { PeakNits = 1, MiddleGrey = 1000, Contrast = -101, Saturation = 101, Debanding = false });

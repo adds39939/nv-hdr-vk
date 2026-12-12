@@ -1,5 +1,6 @@
 using NvHdrVk.Core.Color;
 using NvHdrVk.Core.Settings;
+using NvHdrVk.Core.TrueHdr;
 using NvHdrVk.Vfx.Tests.Support;
 
 namespace NvHdrVk.Vfx.Tests;
@@ -23,6 +24,7 @@ public class TrueHdrTableTests
         { false, 1000, 50, 0, 0 },
         { true, 650, 30, 40, 60 },
         { true, 2000, 100, -100, -100 },
+        { false, 1350, 80, 10, 75 },
     };
 
     [Theory]
@@ -36,11 +38,14 @@ public class TrueHdrTableTests
         TrueHdrTable.Build(rig.Context, settings, table);
         using var effect = TrueHdrEffect.Load(rig.Stream, rig.Input.AsImage(), rig.Output.AsImage(), settings);
 
+        // Above 1,000 nits the table is the effect's picture multiplied up, and so is what it is compared with.
+        var scale = TrueHdrScale.Of(settings);
         foreach (var (name, picture) in Pictures.All(Width, Height))
         {
             rig.Stream.CopyImageFromHost(picture, rig.Input.AsImage());
             effect.Enqueue(rig.Input.AsImage(), rig.Output.AsImage());
             var output = rig.ReadOutput();
+            scale.Apply(output);
             var differing = 0;
             var first = -1;
             for (var i = 0; i < output.Length; i++)
@@ -86,6 +91,69 @@ public class TrueHdrTableTests
         Assert.True(r1 > b1 && b2 > r2);
 
         Assert.Throws<ArgumentException>(() => TrueHdrTable.Build(rig.Context, HdrSettings.Default, new uint[100]));
+    }
+
+    /// <summary>
+    /// What <see cref="TrueHdrScale"/> rests on: the effect's picture scales with its peak and middle grey. For half
+    /// of both it writes half the light for every colour, to within a 10-bit code, so a peak the effect does not write
+    /// can be had by multiplying the picture of one it does. (Away from neutral saturation a few saturated colours
+    /// differ by more, which is why this is held at neutral.)
+    /// </summary>
+    [Theory]
+    [InlineData(1000, 50, 500, 25, 0)]
+    [InlineData(1000, 100, 400, 40, 60)]
+    [InlineData(1000, 20, 500, 10, -60)]
+    public void Half_the_peak_and_half_the_middle_grey_is_half_the_light_for_every_colour(int peak, int grey, int lowerPeak, int lowerGrey, int contrast)
+    {
+        Hardware.Need();
+        using var rig = new Rig(64, 64);
+        var d = HdrSettings.Default with { Contrast = contrast };
+        var whole = new uint[TrueHdrTable.Entries];
+        var part = new uint[TrueHdrTable.Entries];
+        TrueHdrTable.Build(rig.Context, d with { PeakNits = peak, MiddleGrey = grey }, whole);
+        TrueHdrTable.Build(rig.Context, d with { PeakNits = lowerPeak, MiddleGrey = lowerGrey }, part);
+        new TrueHdrScale(lowerPeak, lowerGrey, peak / (double)lowerPeak).Apply(part);
+
+        var worst = 0;
+        var at = 0;
+        for (var i = 0; i < whole.Length; i++)
+        {
+            Rgb10A2.Unpack(whole[i], out var r1, out var g1, out var b1, out _);
+            Rgb10A2.Unpack(part[i], out var r2, out var g2, out var b2, out _);
+            var off = Math.Max(Math.Abs((int)r1 - (int)r2), Math.Max(Math.Abs((int)g1 - (int)g2), Math.Abs((int)b1 - (int)b2)));
+            if (off > worst)
+            {
+                (worst, at) = (off, i);
+            }
+        }
+
+        Assert.True(worst <= 1, $"colour {at:x6}: {whole[at]:x8} at the whole peak, {part[at]:x8} multiplied up, {worst} codes apart");
+    }
+
+    /// <summary>
+    /// A table for a peak above the 1,000 nits the effect writes goes up to that peak, and its brightest greys are
+    /// still apart: asked for 2,000 itself, the effect writes every grey from 247 up as the same 1,000 nits.
+    /// </summary>
+    [Fact]
+    public void A_table_for_a_peak_above_what_the_effect_writes_reaches_it_without_flattening_the_highlights()
+    {
+        Hardware.Need();
+        using var rig = new Rig(64, 64);
+        var table = new uint[TrueHdrTable.Entries];
+        TrueHdrTable.Build(rig.Context, HdrSettings.Default with { PeakNits = 2000 }, table);
+
+        static uint Green(uint word) => (word >> 10) & 1023;
+        static double Nits(uint word) => TransferFunctions.PqDecode(Rgb10A2.Dequantize(Green(word)));
+        Assert.InRange(Nits(table[TrueHdrTable.IndexOf(255, 255, 255)]), 1960, 2040);
+        Assert.InRange(Nits(table[TrueHdrTable.IndexOf(128, 128, 128)]), 48, 54);
+        for (var level = 201; level < 256; level++)
+        {
+            var below = table[TrueHdrTable.IndexOf((byte)(level - 1), (byte)(level - 1), (byte)(level - 1))];
+            var here = table[TrueHdrTable.IndexOf((byte)level, (byte)level, (byte)level)];
+            Assert.True(Green(here) > Green(below), $"grey {level} is not brighter than grey {level - 1}");
+        }
+
+        Assert.All(table.Where((_, i) => i % 4099 == 0), word => Assert.Equal(3u, word >> 30));
     }
 
     /// <summary>

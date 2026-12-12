@@ -52,9 +52,12 @@ public class TrueHdrTableKeyTests
     [Fact]
     public void Values_outside_truehdrs_ranges_are_brought_inside_as_the_settings_are()
     {
-        var wild = HdrSettings.Default with { PeakNits = 100_000, MiddleGrey = -5, Contrast = 101, Saturation = int.MinValue };
+        var wild = HdrSettings.Default with { PeakNits = -3, MiddleGrey = -5, Contrast = 101, Saturation = int.MinValue };
         var key = TrueHdrTableKey.Of(wild);
-        Assert.Equal(new TrueHdrTableKey(HdrLimits.MaxPeakNits, HdrLimits.MinMiddleGrey, HdrLimits.MaxContrast, HdrLimits.MinSaturation), key);
+        Assert.Equal(new TrueHdrTableKey(HdrLimits.MinPeakNits, HdrLimits.MinMiddleGrey, HdrLimits.MaxContrast, HdrLimits.MinSaturation), key);
+        Assert.Equal(
+            new TrueHdrTableKey(HdrLimits.MaxPeakNits, HdrLimits.MaxMiddleGrey, 0, 0),
+            TrueHdrTableKey.Of(HdrSettings.Default with { PeakNits = 100_000, MiddleGrey = 1000 }));
         Assert.Equal(TrueHdrTableKey.Of(wild.Clamped(null)), key);
         Assert.True(key.IsValid);
 
@@ -65,6 +68,25 @@ public class TrueHdrTableKeyTests
         Assert.False(new TrueHdrTableKey(1000, 50, 0, 101).IsValid);
         Assert.True(new TrueHdrTableKey(400, 10, -100, -100).IsValid);
         Assert.True(new TrueHdrTableKey(2000, 100, 100, 100).IsValid);
+    }
+
+    /// <summary>
+    /// Above the 1,000 nits TrueHDR writes, its middle grey moves in steps: settings that come to the same picture
+    /// have the same key, so the one table is built once, and the key says the middle grey the picture has.
+    /// </summary>
+    [Fact]
+    public void Settings_that_give_the_same_picture_above_truehdrs_peak_share_a_key()
+    {
+        var d = HdrSettings.Default with { PeakNits = 2000 };
+        Assert.Equal(new TrueHdrTableKey(2000, 50, 0, 0), TrueHdrTableKey.Of(d with { MiddleGrey = 50 }));
+        Assert.Equal(TrueHdrTableKey.Of(d with { MiddleGrey = 50 }), TrueHdrTableKey.Of(d with { MiddleGrey = 49 }));
+        Assert.NotEqual(TrueHdrTableKey.Of(d with { MiddleGrey = 50 }), TrueHdrTableKey.Of(d with { MiddleGrey = 51 }));
+        Assert.Equal(new TrueHdrTableKey(2000, 20, 0, 0), TrueHdrTableKey.Of(d with { MiddleGrey = 10 }));
+
+        // The key's own settings are a table's builder's: they come back to the key.
+        var key = TrueHdrTableKey.Of(d with { MiddleGrey = 10 });
+        Assert.Equal(key, TrueHdrTableKey.Of(key.ApplyTo(HdrSettings.Default)));
+        Assert.True(key.IsValid);
     }
 
     /// <summary>A name that is the same everywhere: digits and signs as ASCII whatever the culture, nothing a file system minds.</summary>

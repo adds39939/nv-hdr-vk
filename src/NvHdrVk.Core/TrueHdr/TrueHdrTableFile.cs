@@ -49,8 +49,8 @@ public enum TableFileStatus
 /// <item><term>0</term><description>8 bytes: the magic, the ASCII characters <c>NVHDRTBL</c>.</description></item>
 /// <item><term>8</term><description>32 bits, unsigned: the version of the format, <see cref="FormatVersion"/>.</description></item>
 /// <item><term>12</term><description>32 bits, unsigned: the header's length in bytes, which is where the data starts (4096).</description></item>
-/// <item><term>16</term><description>32 bits, signed: peak nits.</description></item>
-/// <item><term>20</term><description>32 bits, signed: middle grey.</description></item>
+/// <item><term>16</term><description>32 bits, signed: peak nits, as the settings have it.</description></item>
+/// <item><term>20</term><description>32 bits, signed: middle grey, as the settings have it.</description></item>
 /// <item><term>24</term><description>32 bits, signed: contrast, as TrueHDR takes it (0 to 200, 100 neutral).</description></item>
 /// <item><term>28</term><description>32 bits, signed: saturation, as TrueHDR takes it (0 to 200, 100 neutral).</description></item>
 /// <item><term>32</term><description>32 bits, unsigned: the number of entries (16,777,216).</description></item>
@@ -85,7 +85,8 @@ public static class TrueHdrTableFile
     public const int HeaderBytes = 4096;
 
     /// <summary>The version of the format this program writes and reads.</summary>
-    public const int FormatVersion = 1;
+    /// <remarks>2: a table for a peak above 1,000 nits is TrueHDR's for 1,000 multiplied up (<see cref="TrueHdrScale"/>); in version 1 it was cut off there.</remarks>
+    public const int FormatVersion = 2;
 
     public const string Extension = ".tbl";
 

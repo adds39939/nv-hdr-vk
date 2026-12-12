@@ -1,5 +1,6 @@
 using NvHdrVk.Core.Color;
 using NvHdrVk.Core.Settings;
+using NvHdrVk.Core.TrueHdr;
 using NvHdrVk.Cuda;
 using NvHdrVk.Vfx.Tests.Support;
 
@@ -55,6 +56,18 @@ public class TrueHdrPictureConverterTests
         converter.Convert(picture, hdr);
         Assert.Equal(viaEffectDim, hdr);
         Assert.True(Hdr10Picture.Measure(viaEffectDim).MeanLuminance < Hdr10Picture.Measure(viaEffect).MeanLuminance);
+
+        // A peak above the 1,000 nits the effect writes: its picture for 1,000 and half the middle grey, multiplied up.
+        converter.Apply(HdrSettings.Default with { PeakNits = 2000, MiddleGrey = 40 });
+        Assert.Equal((1000u, 20u, 2.0), (converter.Parameters.Luminance, converter.Parameters.MiddleGray, converter.Scale.Gain));
+        converter.Convert(picture, hdr);
+        Assert.InRange(Hdr10Picture.Measure(hdr).MaxChannel, 1900, 2040);
+        converter.Apply(HdrSettings.Default with { PeakNits = 1000, MiddleGrey = 20 });
+        Assert.True(converter.Scale.IsIdentity);
+        var multiplied = new uint[picture.Length];
+        converter.Convert(picture, multiplied);
+        new TrueHdrScale(1000, 20, 2.0).Apply(multiplied);
+        Assert.Equal(multiplied, hdr);
     }
 
     [Fact]

@@ -103,7 +103,8 @@ fix. The layer's log is `~/.local/state/nv-hdr-vk/layer.log`.
 - Only Wayland and gamescope windows can be HDR. Proton games need `PROTON_ENABLE_WAYLAND=1` and
   a Proton with Wine's Wayland driver, such as GE-Proton.
 - Games that already output HDR are left alone. 32-bit and OpenGL games are not converted.
-- TrueHDR goes up to 1,000 nits.
+- TrueHDR itself goes up to 1,000 nits. A higher peak is its picture for 1,000, made brighter to match,
+  so middle grey then moves in coarser steps.
 - The menu keeps its keys and clicks from the game only on desktops with the layer-shell protocol
   (KDE Plasma, Sway, Hyprland).
 - AMD and Intel graphics cards have no TrueHDR. Steam installed as a Flatpak has not been tried.

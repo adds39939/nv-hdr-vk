@@ -161,6 +161,9 @@ internal sealed unsafe class DeviceTables
     /// <summary>The table conversions on this device are looked up in when the settings ask for it; null before the first is on the GPU.</summary>
     public LookupTable? Current => _current;
 
+    /// <summary>The peak of the settings <see cref="Current"/> was built for, which is where it puts white; 0 before the first table.</summary>
+    public int CurrentPeakNits => _current is null ? 0 : Unpack(_currentKey).PeakNits;
+
     /// <summary>Tables that went into use on this device.</summary>
     public int TablesUsed { get; private set; }
 

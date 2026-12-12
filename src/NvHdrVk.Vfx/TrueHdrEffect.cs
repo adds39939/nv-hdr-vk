@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using NvHdrVk.Core.Conversion;
 using NvHdrVk.Core.Settings;
+using NvHdrVk.Core.TrueHdr;
 using NvHdrVk.Cuda;
 using NvHdrVk.Vfx.Interop;
 
@@ -10,18 +11,21 @@ namespace NvHdrVk.Vfx;
 /// TrueHDR's five tunables as the SDK takes them (nvVFXTrueHDR.h): unsigned integers, with debanding expressed as its
 /// absence, and contrast and saturation <see cref="HdrLimits.TrueHdrNeutral"/> more than the settings' percentages.
 /// Always made from clamped settings, so no value the SDK would refuse is ever handed to it (it refuses
-/// rather than clamps).
+/// rather than clamps). The peak is never more than the 1,000 nits the effect writes: for a higher one it is given
+/// 1,000 and a middle grey lower in proportion, and its picture is for the caller to multiply up
+/// (<see cref="TrueHdrScale"/>).
 /// </summary>
 public readonly record struct TrueHdrParameters(uint Contrast, uint Saturation, uint MiddleGray, uint Luminance, uint DebandingOff)
 {
     public static TrueHdrParameters From(in HdrSettings settings)
     {
         var clamped = settings.Clamped(null);
+        var scale = TrueHdrScale.Of(clamped);
         return new TrueHdrParameters(
             (uint)(clamped.Contrast + HdrLimits.TrueHdrNeutral),
             (uint)(clamped.Saturation + HdrLimits.TrueHdrNeutral),
-            (uint)clamped.MiddleGrey,
-            (uint)clamped.PeakNits,
+            (uint)scale.EffectMiddleGrey,
+            (uint)scale.EffectPeakNits,
             clamped.Debanding ? 0u : 1u);
     }
 }
@@ -75,6 +79,12 @@ public readonly record struct TrueHdrParameters(uint Contrast, uint Saturation, 
 /// <b>What the conversion is.</b> With SDK 1.3.0 the output pixel depends on the input pixel's colour and the five
 /// tunables and on nothing else: not on its neighbours, not on the rest of the picture, not on earlier frames
 /// (<see cref="TrueHdrTable"/> and its tests). Input alpha is ignored; output alpha is all ones.
+/// </para>
+/// <para>
+/// <b>No brighter than 1,000 nits.</b> With a peak above that in the settings, the picture written here is the one
+/// for 1,000 nits and a middle grey lower in proportion: <see cref="TrueHdrScale.Gain"/> times darker than asked for.
+/// <see cref="TrueHdrTable"/> and <see cref="TrueHdrPictureConverter"/> multiply it up; an application that runs the
+/// effect itself does so in its own shader, or keeps to 1,000.
 /// </para>
 /// </summary>
 public sealed unsafe class TrueHdrEffect : IDisposable

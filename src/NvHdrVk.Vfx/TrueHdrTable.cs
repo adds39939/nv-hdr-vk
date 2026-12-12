@@ -1,5 +1,6 @@
 using NvHdrVk.Core.Conversion;
 using NvHdrVk.Core.Settings;
+using NvHdrVk.Core.TrueHdr;
 using NvHdrVk.Cuda;
 
 namespace NvHdrVk.Vfx;
@@ -28,7 +29,8 @@ public static class TrueHdrTable
     /// <summary>
     /// Fills <paramref name="destination"/> (<see cref="Entries"/> words) with the conversion under
     /// <paramref name="settings"/>: entry <see cref="IndexOf(byte, byte, byte)"/> is the
-    /// <c>A2B10G10R10</c> word TrueHDR writes for that colour, in BT.2020 PQ.
+    /// <c>A2B10G10R10</c> word TrueHDR writes for that colour, in BT.2020 PQ. For a peak above 1,000 nits, which the
+    /// effect does not write, it is the effect's picture for 1,000 multiplied up (<see cref="TrueHdrScale"/>).
     /// <para>
     /// One load, one run and two copies of 64 MB: about 150 ms when no other instance is loaded. It allocates and
     /// frees device memory and loads and destroys an effect, all of which wait for the whole CUDA context, so it is
@@ -59,5 +61,6 @@ public static class TrueHdrTable
         using var effect = TrueHdrEffect.Load(stream, input.AsImage(), output.AsImage(), settings);
         effect.Convert(input.AsImage(), output.AsImage());
         stream.CopyImageToHost(output.AsImage(), destination);
+        TrueHdrScale.Of(settings).Apply(destination);
     }
 }

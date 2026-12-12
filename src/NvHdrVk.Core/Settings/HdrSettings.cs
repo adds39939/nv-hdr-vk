@@ -4,7 +4,9 @@ namespace NvHdrVk.Core.Settings;
 
 /// <summary>
 /// The ranges every setting is held to. TrueHDR's four are the SDK's own (nvVFXTrueHDR.h, confirmed by
-/// <c>tools/sdk-probe</c>): it refuses a value outside them rather than clamping, so nothing outside them may reach it. Contrast and
+/// <c>tools/sdk-probe</c>): it refuses a value outside them rather than clamping, so nothing outside them may reach it.
+/// A peak above 1,000 nits is in its range and still does not reach it: the effect cuts its picture off there, so
+/// such a peak is had by multiplying the picture for 1,000 (<see cref="TrueHdr.TrueHdrScale"/>). Contrast and
 /// saturation are shown as the NVIDIA app shows RTX HDR's on Windows, from -100% to 100% with 0 neutral, and are
 /// <see cref="TrueHdrNeutral"/> more when TrueHDR is given them (its own range is 0 to 200, 100 neutral).
 /// </summary>
@@ -37,8 +39,8 @@ public static class HdrLimits
 /// <paramref name="PaperWhiteNits"/>, unchanged otherwise.
 /// </summary>
 /// <param name="Enabled">Convert at all. Off, on an HDR swapchain, shows SDR inside HDR.</param>
-/// <param name="PeakNits">The display's peak luminance: TrueHDR's Luminance, and the HDR metadata's peak.</param>
-/// <param name="MiddleGrey">TrueHDR's MiddleGray: about the luminance of mid-grey in nits. The brightness control.</param>
+/// <param name="PeakNits">The display's peak luminance: where TrueHDR's picture puts white, and the HDR metadata's peak.</param>
+/// <param name="MiddleGrey">About the luminance of mid-grey in TrueHDR's picture, in nits. The brightness control.</param>
 /// <param name="Contrast">TrueHDR's Contrast, in percent from -100 to 100, 0 being neutral.</param>
 /// <param name="Saturation">TrueHDR's Saturation, in percent from -100 to 100, 0 being neutral.</param>
 /// <param name="Debanding">
@@ -61,7 +63,7 @@ public readonly record struct HdrSettings(
 {
     /// <summary>
     /// TrueHDR at its own neutral values, except the peak and debanding: the SDK's default peak is 650 nits, and 1,000
-    /// is the most the effect ever writes; debanding, which the SDK has on, was measured to cost time and change
+    /// is the most the effect itself writes; debanding, which the SDK has on, was measured to cost time and change
     /// nothing.
     /// </summary>
     public static HdrSettings Default { get; } = new(

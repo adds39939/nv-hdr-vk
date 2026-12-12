@@ -489,8 +489,8 @@ public sealed unsafe class TablePresentTests : IDisposable
         Assert.NotNull(one);
         Assert.True(View(swapchain).IsCurrent);
 
-        // TrueHDR writes no more than 1,000 nits whatever the peak is set to, and the display is told that.
-        Assert.Equal([203f, 1000f], FakeVulkan.HdrMetadata);
+        // The table puts white on the settings' peak, above the 1,000 nits TrueHDR itself writes too, and the display is told that.
+        Assert.Equal([203f, 1600f], FakeVulkan.HdrMetadata);
         var images = Count("image");
 
         // More saturation is another table. The present that sees the change still shows the first.
@@ -519,7 +519,7 @@ public sealed unsafe class TablePresentTests : IDisposable
         Assert.Equal(FakeChain.PresentResult, Present(2, swapchain));
         Assert.Equal(new SwapchainBindingView(false, false, 3), View(swapchain));
         Assert.Same(two, tables.Current);
-        Assert.Equal([203f, 1000f, 203f], FakeVulkan.HdrMetadata);
+        Assert.Equal([203f, 1600f, 203f], FakeVulkan.HdrMetadata);
         TableWorker.RunOnce();
         Assert.Equal(images, Count("image"));
 
@@ -554,6 +554,21 @@ public sealed unsafe class TablePresentTests : IDisposable
         Assert.Equal(FakeChain.PresentResult, Present(2, swapchain));
         Assert.NotSame(two, tables.Current);
         Assert.Equal(3, tables.TablesUsed);
+
+        // A lower peak: until its table is in use the pictures still go up to the peak from before, and that is what
+        // the display goes on being told.
+        var lower = TrueHdrTableKey.Of(started.Hdr) with { PeakNits = 1200 };
+        WriteTable(lower);
+        FakeVulkan.HdrMetadata.Clear();
+        var three = tables.Current;
+        LayerRuntime.Settings.Publish(started with { Hdr = lower.ApplyTo(started.Hdr) });
+        Assert.Equal(FakeChain.PresentResult, Present(0, swapchain));
+        Assert.Same(three, tables.Current);
+        Assert.Empty(FakeVulkan.HdrMetadata);
+        TableWorker.RunOnce();
+        Assert.Equal(FakeChain.PresentResult, Present(1, swapchain));
+        Assert.NotSame(three, tables.Current);
+        Assert.Equal([1200f], FakeVulkan.HdrMetadata);
 
         Assert.DoesNotContain(Log, l => l.Contains(" warn ", StringComparison.Ordinal));
         Assert.Empty(FakeVulkan.Signalled);

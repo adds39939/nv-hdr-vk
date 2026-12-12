@@ -81,7 +81,7 @@ public class TrueHdrTableFileTests(TableFixture tables)
 
         var path = Encoding.UTF8.GetBytes(tables.Stamp.LibraryPath);
         Assert.Equal("NVHDRTBL"u8, head.AsSpan(0, 8));
-        Assert.Equal(1u, BinaryPrimitives.ReadUInt32LittleEndian(head.AsSpan(8)));
+        Assert.Equal(2u, BinaryPrimitives.ReadUInt32LittleEndian(head.AsSpan(8)));
         Assert.Equal(4096u, BinaryPrimitives.ReadUInt32LittleEndian(head.AsSpan(12)));
         Assert.Equal(1000, BinaryPrimitives.ReadInt32LittleEndian(head.AsSpan(16)));
         Assert.Equal(50, BinaryPrimitives.ReadInt32LittleEndian(head.AsSpan(20)));
@@ -171,7 +171,8 @@ public class TrueHdrTableFileTests(TableFixture tables)
 
     [Theory]
     [InlineData(0u)]
-    [InlineData(2u)]
+    [InlineData(1u)]
+    [InlineData(3u)]
     [InlineData(0x0100_0000u)]
     [InlineData(uint.MaxValue)]
     public void Another_version_of_the_format_is_refused_as_that(uint version)
@@ -187,7 +188,7 @@ public class TrueHdrTableFileTests(TableFixture tables)
 
         AssertAll(TableFileStatus.WrongVersion, path);
         TrueHdrTableFile.ReadHeader(path, out _, out _, out var detail);
-        Assert.Equal($"it is version {version} of the format, and this program reads version 1", detail);
+        Assert.Equal($"it is version {version} of the format, and this program reads version {TrueHdrTableFile.FormatVersion}", detail);
         DeleteWithDirectory(path);
     }
 
@@ -359,7 +360,7 @@ public class TrueHdrTableFileTests(TableFixture tables)
         }
     }
 
-    /// <summary>A header whose checksum is right and whose contents are not a version 1 table's: a writer's mistake, not damage.</summary>
+    /// <summary>A header whose checksum is right and whose contents are not a table's of this version: a writer's mistake, not damage.</summary>
     [Theory]
     [InlineData(12, 8192u)] // another header length
     [InlineData(32, 1u << 20)] // another number of entries
