@@ -1,21 +1,24 @@
-# nv-hdr-vk for Arch Linux, built from the checkout this file is in:
+# Maintainer: adds39939 <https://github.com/adds39939>
 #
-#   cd packaging/arch && makepkg -si
+# nv-hdr-vk for Arch Linux, as it is in the AUR: built from a release's sources.
 #
 # The package puts nvhdr, the layer, the menu's library and NVIDIA's TrueHDR libraries (from NVIDIA's nvidia-vfx
-# package, which makepkg downloads, by scripts/bundle-truehdr.py) under /usr/lib/nv-hdr-vk. That is not yet an
-# installed layer: Proton games run in a container that sees the home directory and not /usr, so each user runs
-# `nvhdr install` once (and again after an upgrade), which asks them to accept NVIDIA's licence terms and copies
-# it all under ~/.local/share.
+# package, which makepkg downloads from NVIDIA, by scripts/bundle-truehdr.py) under /usr/lib/nv-hdr-vk. That is not
+# yet an installed layer: Proton games run in a container that sees the home directory and not /usr, so each user
+# runs `nvhdr install` once (and again after an upgrade), which asks them to accept NVIDIA's licence terms and
+# copies it all under ~/.local/share.
+#
+# For a new release: pkgver, pkgrel back to 1, `updpkgsums`, and `makepkg --printsrcinfo > .SRCINFO`. The wheel
+# is the one scripts/bundle-truehdr.py of that release is pinned to.
 pkgname=nv-hdr-vk
-pkgver=0.1.0
+pkgver=1.3.0
 pkgrel=1
 pkgdesc="RTX HDR for Linux: SDR games in HDR with NVIDIA TrueHDR (a Vulkan layer)"
 arch=('x86_64')
 url="https://github.com/adds39939/nv-hdr-vk"
 license=('GPL-3.0-or-later' 'LicenseRef-nv-hdr-vk-exception' 'LicenseRef-NVIDIA-Software-License-Agreement')
 depends=('glibc' 'gcc-libs' 'vulkan-icd-loader')
-makedepends=('dotnet-sdk>=10' 'clang' 'zlib' 'python')
+makedepends=('dotnet-sdk-10.0' 'clang' 'zlib' 'python')
 optdepends=('nvidia-utils: TrueHDR (CUDA and NGX come with the driver)'
             'kscreen: nvhdr doctor reads the outputs HDR state with kscreen-doctor')
 options=('!strip' '!debug')
@@ -23,37 +26,40 @@ install=nv-hdr-vk.install
 
 # The wheel scripts/bundle-truehdr.py is pinned to: a zip that is read as it is, never unpacked whole.
 _wheel=nvidia_vfx-0.2.0.0-cp312-abi3-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl
-source=("https://pypi.nvidia.com/nvidia-vfx/$_wheel")
-sha256sums=('0252866a7b798a6f92c8543443d88f716e8c5bbc6a7ddd77a2754728dada9fa8')
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz"
+        "https://pypi.nvidia.com/nvidia-vfx/$_wheel")
+sha256sums=('ef7a112e9e686f80a9d694269d92dc65a2a2baae5275c6a6dcd04a5ef4005fc4'
+            '0252866a7b798a6f92c8543443d88f716e8c5bbc6a7ddd77a2754728dada9fa8')
 noextract=("$_wheel")
 
-_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-
-pkgver() {
-    # What nvhdr will say of itself: the version in the build's properties.
-    sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' "$_root/Directory.Build.props" | head -n 1
-}
-
 build() {
-    cd "$_root"
+    cd "$pkgname-$pkgver"
+
+    # The build keeps what it downloads and writes under the build directory, not in the builder's home.
     export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
-    dotnet publish src/NvHdrVk.Layer -c Release -r linux-x64
-    dotnet publish src/NvHdrVk.Cli -c Release -r linux-x64
+    export DOTNET_CLI_HOME="$srcdir/dotnet" NUGET_PACKAGES="$srcdir/nuget"
+
+    # The version is the release's alone: the commit the build would append is the one of whatever git repository
+    # the build directory is in, which is the package's and not the sources'.
+    local version=(-p:Version="$pkgver" -p:IncludeSourceRevisionInInformationalVersion=false)
+    dotnet publish src/NvHdrVk.Layer -c Release -r linux-x64 "${version[@]}"
+    dotnet publish src/NvHdrVk.Cli -c Release -r linux-x64 "${version[@]}"
 }
 
 package() {
-    local layer="$_root/artifacts/publish/NvHdrVk.Layer/release_linux-x64"
-    local cli="$_root/artifacts/publish/NvHdrVk.Cli/release_linux-x64"
+    cd "$pkgname-$pkgver"
+    local layer="artifacts/publish/NvHdrVk.Layer/release_linux-x64"
+    local cli="artifacts/publish/NvHdrVk.Cli/release_linux-x64"
     install -Dm755 "$cli/nvhdr" "$pkgdir/usr/lib/nv-hdr-vk/nvhdr"
     install -Dm755 "$layer/libVkLayer_nvhdrvk.so" "$pkgdir/usr/lib/nv-hdr-vk/libVkLayer_nvhdrvk.so"
     install -Dm755 "$layer/cimgui.so" "$pkgdir/usr/lib/nv-hdr-vk/cimgui.so"
-    python "$_root/scripts/bundle-truehdr.py" "$pkgdir/usr/lib/nv-hdr-vk/sdk" --wheel "$srcdir/$_wheel"
+    python scripts/bundle-truehdr.py "$pkgdir/usr/lib/nv-hdr-vk/sdk" --wheel "$srcdir/$_wheel"
     install -d "$pkgdir/usr/share/licenses/nv-hdr-vk"
     ln -s ../../../lib/nv-hdr-vk/sdk/VideoFX/features/nvvfxtruehdr/license "$pkgdir/usr/share/licenses/nv-hdr-vk/NVIDIA"
     install -d "$pkgdir/usr/bin"
     ln -s ../lib/nv-hdr-vk/nvhdr "$pkgdir/usr/bin/nvhdr"
-    install -Dm644 "$_root/README.md" "$pkgdir/usr/share/doc/nv-hdr-vk/README.md"
-    install -Dm644 "$_root/LICENSE-EXCEPTION" "$pkgdir/usr/share/licenses/nv-hdr-vk/LICENSE-EXCEPTION"
-    install -Dm644 "$_root/THIRD-PARTY-NOTICES.md" "$pkgdir/usr/share/licenses/nv-hdr-vk/THIRD-PARTY-NOTICES.md"
-    install -Dm644 "$_root/src/NvHdrVk.Overlay/Fonts/DejaVu-LICENSE.txt" "$pkgdir/usr/share/licenses/nv-hdr-vk/DejaVu-LICENSE.txt"
+    install -Dm644 README.md "$pkgdir/usr/share/doc/nv-hdr-vk/README.md"
+    install -Dm644 LICENSE-EXCEPTION "$pkgdir/usr/share/licenses/nv-hdr-vk/LICENSE-EXCEPTION"
+    install -Dm644 THIRD-PARTY-NOTICES.md "$pkgdir/usr/share/licenses/nv-hdr-vk/THIRD-PARTY-NOTICES.md"
+    install -Dm644 src/NvHdrVk.Overlay/Fonts/DejaVu-LICENSE.txt "$pkgdir/usr/share/licenses/nv-hdr-vk/DejaVu-LICENSE.txt"
 }
