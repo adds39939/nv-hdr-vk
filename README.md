@@ -112,7 +112,7 @@ fix. The layer's log is `~/.local/state/nv-hdr-vk/layer.log`.
 
 ## Building
 
-This needs the .NET 10 SDK, plus clang and zlib to publish.
+This needs the .NET 11 SDK, plus clang and zlib to publish.
 
 ```sh
 dotnet build NvHdrVk.slnx

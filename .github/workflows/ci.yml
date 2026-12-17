@@ -36,7 +36,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
 
       - name: Build
         run: dotnet build NvHdrVk.slnx -c Release
@@ -54,7 +54,7 @@ jobs:
 
       - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: 10.0.x
+          dotnet-version: 11.0.x
 
       # clang and zlib for NativeAOT; the Vulkan headers for the C harness; the loader and Mesa's software device so
       # that the layer is loaded by a real loader here too (a hosted runner has no GPU and no display). For the

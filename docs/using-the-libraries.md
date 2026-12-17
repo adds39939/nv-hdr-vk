@@ -1,7 +1,7 @@
 # Using the libraries from another application
 
 The layer and `nvhdr` are hosts over libraries, and each level of them can be used alone.
-All are `net10.0`, trim- and NativeAOT-compatible, and Linux x64 at run time. Nothing is on NuGet
+All are `net11.0`, trim- and NativeAOT-compatible, and Linux x64 at run time. Nothing is on NuGet
 yet: reference the projects (a git submodule and `ProjectReference`s do), and take this repository's
 `Directory.Packages.props` versions for Vortice.Vulkan and Hexa.NET.ImGui. The licence is the GPL,
 version 3 or later, so an application that links them is distributed under it too.

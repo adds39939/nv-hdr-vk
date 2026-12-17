@@ -12,8 +12,9 @@ namespace NvHdrVk.Vfx.Tests;
 /// <summary>
 /// <c>nvhdr build-table</c> with the real SDK on the GPU: in this process where one builder is enough, and as the
 /// program itself (the build's <c>nvhdr</c>, beside these tests) where what matters is processes: a builder that is
-/// started and left, builders racing, a builder whose SDK does not load, a builder nobody listens to. What the
-/// command does before it needs an SDK is tested in NvHdrVk.Core.Tests.
+/// started and left, builders racing, a builder whose SDK does not load, a builder nobody listens to. One of those
+/// needs the published program (see <see cref="Published"/>). What the command does before it needs an SDK is tested
+/// in NvHdrVk.Core.Tests.
 /// </summary>
 [Trait("Category", "Gpu")]
 [Trait("Category", "Vfx")]
@@ -25,6 +26,13 @@ public class BuildTableTests
 
     /// <summary>The program as this build made it: a launcher beside the tests, with nvhdr.dll.</summary>
     private static string Program => Path.Combine(AppContext.BaseDirectory, "nvhdr");
+
+    /// <summary>
+    /// The program as it is released, compiled ahead of time. The runtime of .NET 11 does not start at all with
+    /// standard input closed ("Failed to create CoreCLR, HRESULT: 0x8007FF07"), so <see cref="Program"/> cannot show
+    /// what nvhdr does then; this one has no such runtime to start.
+    /// </summary>
+    private static string Published => Path.Combine(Hardware.RepositoryRoot, "artifacts", "publish", "NvHdrVk.Cli", "release_linux-x64", "nvhdr");
 
     private static string NewDirectory()
     {
@@ -391,19 +399,20 @@ public class BuildTableTests
 
     /// <summary>
     /// A builder nobody listens to: started with its standard streams closed (the next files it opens would get
-    /// their numbers), or with pipes whose reader has gone. It reports through the files all the same, and nothing it
-    /// meant for a stream ends up in one of them.
+    /// their numbers). It reports through the files all the same, and nothing it meant for a stream ends up in one of
+    /// them.
     /// </summary>
     [Fact]
-    public void A_builder_with_closed_or_broken_standard_streams_still_leaves_the_table_or_the_reason()
+    public void A_builder_with_closed_standard_streams_still_leaves_the_table_or_the_reason()
     {
         Hardware.Need();
         Assert.SkipUnless(File.Exists("/bin/sh"), "the streams are closed by a shell");
+        Assert.SkipUnless(File.Exists(Published), "nvhdr is not published: dotnet publish src/NvHdrVk.Cli -c Release -r linux-x64");
         var directory = NewDirectory();
         var path = Path.Combine(directory, DefaultKey.FileName);
         const string Closed = "exec \"$0\" \"$@\" <&- >&- 2>&-";
 
-        using (var process = Process.Start(Start("/bin/sh", ["-c", Closed, Program, .. Arguments(DefaultKey, path)]))!)
+        using (var process = Process.Start(Start("/bin/sh", ["-c", Closed, Published, .. Arguments(DefaultKey, path)]))!)
         {
             Assert.True(process.WaitForExit(TimeSpan.FromSeconds(120)));
             Assert.Equal(0, process.ExitCode);
@@ -414,7 +423,7 @@ public class BuildTableTests
 
         var other = Path.Combine(directory, OtherKey.FileName);
         var broken = BrokenSdk();
-        using (var process = Process.Start(Start("/bin/sh", ["-c", Closed, Program, .. Arguments(OtherKey, other)], sdk: broken))!)
+        using (var process = Process.Start(Start("/bin/sh", ["-c", Closed, Published, .. Arguments(OtherKey, other)], sdk: broken))!)
         {
             Assert.True(process.WaitForExit(TimeSpan.FromSeconds(120)));
             Assert.Equal(BuildTableCommand.ExitSdkFailed, process.ExitCode);
@@ -423,10 +432,15 @@ public class BuildTableTests
         Assert.Matches(@"^cannot load the VFX SDK from [^\n]+\n$", File.ReadAllText(other + ".failed"));
         Assert.Matches(@"^\d+\n$", File.ReadAllText(other + ".lock"));
         Assert.False(File.Exists(other));
+    }
 
-        // Pipes, and the reader gone before a word is written: a write to them fails, and the builder goes on.
-        File.Delete(other + ".failed");
-        using (var process = Process.Start(Start(Program, Arguments(OtherKey, other), sdk: broken))!)
+    /// <summary>Pipes, and the reader gone before a word is written: a write to them fails, and the builder goes on.</summary>
+    [Fact]
+    public void A_builder_whose_reader_has_gone_still_leaves_the_reason()
+    {
+        Hardware.Need();
+        var other = Path.Combine(NewDirectory(), OtherKey.FileName);
+        using (var process = Process.Start(Start(Program, Arguments(OtherKey, other), sdk: BrokenSdk()))!)
         {
             process.StandardOutput.Close();
             process.StandardError.Close();

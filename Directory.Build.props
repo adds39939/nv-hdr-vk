@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup Label="Language and framework">
-    <TargetFramework>net10.0</TargetFramework>
+    <TargetFramework>net11.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -16,7 +16,7 @@
     <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <!-- Pinned, not 'latest': a newer SDK band must not enable new rules on its own. Raise deliberately. -->
-    <AnalysisLevel>10.0-recommended</AnalysisLevel>
+    <AnalysisLevel>11.0-recommended</AnalysisLevel>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
   </PropertyGroup>
 
