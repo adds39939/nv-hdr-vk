@@ -1,4 +1,5 @@
 using System.Text;
+using NvVkCommon.Core.Control;
 
 namespace NvHdrVk.Core.Control;
 

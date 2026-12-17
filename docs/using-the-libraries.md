@@ -2,11 +2,10 @@
 
 The layer and `nvhdr` are hosts over libraries, and each level of them can be used alone.
 All are `net11.0`, trim- and NativeAOT-compatible, and Linux x64 at run time. Nothing is on NuGet
-yet: reference the projects (a git submodule and `ProjectReference`s do), and take this repository's
-`Directory.Packages.props` versions for Vortice.Vulkan and Hexa.NET.ImGui. The licence is the GPL,
-version 3 or later, so an application that links them is distributed under it too. `NvHdrVk.Core` needs
+yet: reference the projects (a git submodule and `ProjectReference`s do). The licence is the GPL,
+version 3 or later, so an application that links them is distributed under it too. They need
 [nv-vk-common](https://github.com/adds39939/nv-vk-common), which is a submodule of this repository: clone it
-with `--recurse-submodules`.
+with `--recurse-submodules`. Vortice.Vulkan and Hexa.NET.ImGui come with it, at the versions it names.
 
 | Level | Project | For | Brings |
 | --- | --- | --- | --- |
@@ -84,7 +83,7 @@ using NvHdrVk.Core.Conversion;
 using NvHdrVk.Core.Settings;
 using NvHdrVk.Pipeline;
 using NvHdrVk.Vulkan;
-using NvHdrVk.Vulkan.Dispatch;
+using NvVkCommon.Vulkan.Dispatch;
 using Vortice.Vulkan;
 
 // Your device, wrapped. The wrapper owns nothing.
@@ -93,7 +92,7 @@ InstanceDispatch instance = library.Instance(vkInstance);
 DeviceDispatch dispatch = VulkanLibrary.Device(instance, vkDevice);
 VkPhysicalDeviceMemoryProperties memory;
 instance.GetPhysicalDeviceMemoryProperties(physicalDevice, &memory);
-var device = new VulkanDevice(vkDevice, dispatch, memory);
+var device = new ChainDevice(vkDevice, dispatch, memory);
 
 var pipeline = new HdrPipeline(device, default);   // options are for layers only
 
@@ -141,21 +140,24 @@ binding.Apply(newSettings);                        // between frames, when the s
   and reads the file (`TrueHdrTableFile` in `NvHdrVk.Core`), which keeps NVIDIA's libraries out of
   the game.
 - Something drawn over the converted frame in the same submission (a menu) is an `IFrameOverlay`
-  passed to the longer `Convert`. `OverlayBinding` does the same for images that are not converted.
+  passed to the longer `Convert`. `OverlayBinding`, in nv-vk-common, does the same for images that are not
+  converted.
 - Before destroying the images: `binding.WaitIdle(timeoutNs)`, then `Dispose`. Failures in `Bind`
   are `VulkanException` or `ArgumentException` and leave nothing behind; `Convert` returns the
   `VkResult` and has then submitted nothing.
 
 ## Level 3: the menu
 
-The menu's model (`MenuModel`: which settings exist, their ranges, the status it shows) knows
-nothing of the toolkit. `ImGuiMenu` turns a model and a frame's input into Dear ImGui draw data,
-and `MenuRenderer` draws that into `VkImage`s in the picture's own encoding, so the menu's white
+The menu's model (`HdrMenu`: which settings exist, their ranges, the status it shows) knows
+nothing of the toolkit. What shows it is nv-vk-common's, and shows any menu that is made of the same
+parts, such as one of your own: `ImGuiMenu` turns a model and a frame's input into Dear ImGui draw
+data, and `MenuRenderer` draws that into `VkImage`s in the picture's own encoding, so the menu's white
 is a stated number of nits in an HDR10 picture. Dear ImGui's native library (`cimgui.so`, from the
 Hexa.NET.ImGui package) is loaded by path.
 
 ```csharp
 using NvHdrVk.Overlay;
+using NvVkCommon.Overlay;
 
 if (!ImGuiLibrary.TryLoad(pathToCimgui, out var problem)) { /* no menu; say why */ }
 
@@ -164,7 +166,7 @@ var target = new MenuTarget(width, height, VkFormat.A2B10G10R10UnormPack32, imag
     VkImageLayout.PresentSrcKHR, MenuEncoding.Hdr10);   // or SrgbEncoded / SrgbFormat for SDR pictures
 using var renderer = MenuRenderer.Create(device, target);
 
-var model = new MenuModel { Hdr = settings };
+var model = new HdrMenu { Hdr = settings };
 menu.Opened();
 
 // Per frame: allocates nothing on the managed heap.

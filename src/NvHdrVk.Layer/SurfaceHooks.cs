@@ -1,5 +1,7 @@
 using System.Runtime.InteropServices;
-using NvHdrVk.Vulkan.Interop;
+using NvVkCommon.Input;
+using NvVkCommon.Overlay;
+using NvVkCommon.Vulkan.Interop;
 using Vortice.Vulkan;
 
 namespace NvHdrVk.Layer;
@@ -29,7 +31,7 @@ internal static unsafe class SurfaceHooks
 
         // { sType, pNext, flags, wl_display*, wl_surface* }
         var info = (PointerSurfaceCreateInfo*)createInfo;
-        Remember(state, result, surface, SurfaceKind.Wayland, info == null ? 0 : info->Display, info == null ? 0 : info->Window);
+        Remember(state, result, surface, WindowSystem.Wayland, info == null ? 0 : info->Display, info == null ? 0 : info->Window);
         return result;
     }
 
@@ -46,7 +48,7 @@ internal static unsafe class SurfaceHooks
 
         // { sType, pNext, flags, xcb_connection_t*, xcb_window_t }: the window is 32 bits.
         var info = (PointerSurfaceCreateInfo*)createInfo;
-        Remember(state, result, surface, SurfaceKind.Xcb, info == null ? 0 : info->Display, info == null ? 0 : (nint)(uint)info->Window);
+        Remember(state, result, surface, WindowSystem.Xcb, info == null ? 0 : info->Display, info == null ? 0 : (nint)(uint)info->Window);
         return result;
     }
 
@@ -63,7 +65,7 @@ internal static unsafe class SurfaceHooks
 
         // { sType, pNext, flags, Display*, Window }: the window is an unsigned long.
         var info = (PointerSurfaceCreateInfo*)createInfo;
-        Remember(state, result, surface, SurfaceKind.Xlib, info == null ? 0 : info->Display, info == null ? 0 : info->Window);
+        Remember(state, result, surface, WindowSystem.Xlib, info == null ? 0 : info->Display, info == null ? 0 : info->Window);
         return result;
     }
 
@@ -93,7 +95,7 @@ internal static unsafe class SurfaceHooks
         state.Dispatch.DestroySurfaceKHR(instance, surface, allocator);
     }
 
-    private static void Remember(InstanceState state, VkResult result, VkSurfaceKHR* surface, SurfaceKind kind, nint display, nint window)
+    private static void Remember(InstanceState state, VkResult result, VkSurfaceKHR* surface, WindowSystem kind, nint display, nint window)
     {
         if (result != VkResult.Success || surface == null || surface->Handle == 0)
         {
@@ -102,7 +104,7 @@ internal static unsafe class SurfaceHooks
 
         try
         {
-            state.Surfaces.Add((nint)surface->Handle, new SurfaceState(kind, display, window));
+            state.Surfaces.Add((nint)surface->Handle, new GameSurface(kind, display, window));
         }
 #pragma warning disable CA1031 // The surface exists whether or not the layer could note it down.
         catch (Exception)

@@ -2,6 +2,8 @@ using System.Runtime.InteropServices;
 using NvHdrVk.Core.Color;
 using NvHdrVk.Vulkan;
 using NvHdrVk.Vulkan.Tests.Support;
+using NvVkCommon.Vulkan;
+using NvVkCommon.Vulkan.Dispatch;
 using Vortice.Vulkan;
 
 namespace NvHdrVk.Pipeline.Tests;
@@ -97,7 +99,7 @@ public unsafe class OverlayBindingTests(GpuFixture fixture) : GpuTest(fixture)
         var rig = Rig;
         var images = Images(3);
         var flood = new Flood(rig, images);
-        var binding = OverlayBinding.Create(new HdrPipeline(rig.Device, default), 3, [rig.QueueFamily]);
+        var binding = OverlayBinding.Create(rig.Device, null, 3, [rig.QueueFamily]);
         Assert.Equal(3, binding.ImageCount);
         Assert.True(binding.OverlaysFinished());
         Assert.True(binding.WaitIdle(0));
@@ -155,13 +157,12 @@ public unsafe class OverlayBindingTests(GpuFixture fixture) : GpuTest(fixture)
         var rig = Rig;
         var images = Images(2);
         var flood = new Flood(rig, images) { Draws = false };
-        var pipeline = new HdrPipeline(rig.Device, default);
-        Assert.Throws<ArgumentException>(() => OverlayBinding.Create(pipeline, 2, []));
-        Assert.Throws<ArgumentOutOfRangeException>(() => OverlayBinding.Create(pipeline, 0, [rig.QueueFamily]));
-        Assert.Throws<ArgumentOutOfRangeException>(() => OverlayBinding.Create(pipeline, 257, [rig.QueueFamily]));
-        Assert.Throws<ArgumentNullException>(() => OverlayBinding.Create(null!, 2, [rig.QueueFamily]));
+        Assert.Throws<ArgumentException>(() => OverlayBinding.Create(rig.Device, null, 2, []));
+        Assert.Throws<ArgumentOutOfRangeException>(() => OverlayBinding.Create(rig.Device, null, 0, [rig.QueueFamily]));
+        Assert.Throws<ArgumentOutOfRangeException>(() => OverlayBinding.Create(rig.Device, null, 257, [rig.QueueFamily]));
+        Assert.Throws<ArgumentNullException>(() => OverlayBinding.Create(null!, null, 2, [rig.QueueFamily]));
 
-        var binding = OverlayBinding.Create(pipeline, 2, [rig.QueueFamily]);
+        var binding = OverlayBinding.Create(rig.Device, null, 2, [rig.QueueFamily]);
         var games = Signalled(rig);
         for (var frame = 0; frame < 4; frame++)
         {
@@ -199,7 +200,7 @@ public unsafe class OverlayBindingTests(GpuFixture fixture) : GpuTest(fixture)
         var rig = Rig;
         var images = Images(1);
         var flood = new Flood(rig, images);
-        var binding = OverlayBinding.Create(new HdrPipeline(rig.Device, default), 1, [rig.QueueFamily]);
+        var binding = OverlayBinding.Create(rig.Device, null, 1, [rig.QueueFamily]);
         var games = new VkSemaphore[40];
         for (var i = 0; i < games.Length; i++)
         {
@@ -237,7 +238,7 @@ public unsafe class OverlayBindingTests(GpuFixture fixture) : GpuTest(fixture)
         var rig = Rig;
         var images = Images(3);
         _loaderDataCalls = 0;
-        var binding = OverlayBinding.Create(new HdrPipeline(rig.Device, new HdrPipelineOptions { SetLoaderData = &CountLoaderData }), 3, [rig.QueueFamily]);
+        var binding = OverlayBinding.Create(rig.Device, &CountLoaderData, 3, [rig.QueueFamily]);
         Assert.Equal(3, _loaderDataCalls);
         Assert.True(binding.TryDraw(rig.Queue, rig.QueueFamily, 2, 0, null, new Flood(rig, images), out var done));
         Consume(rig, done);
@@ -254,7 +255,7 @@ public unsafe class OverlayBindingTests(GpuFixture fixture) : GpuTest(fixture)
         var rig = Rig;
         var images = Images(3);
         var flood = new Flood(rig, images);
-        var binding = OverlayBinding.Create(new HdrPipeline(rig.Device, default), 3, [rig.QueueFamily]);
+        var binding = OverlayBinding.Create(rig.Device, null, 3, [rig.QueueFamily]);
         Assert.True(binding.TryDraw(rig.Queue, rig.QueueFamily, 1, 0, null, flood, out var last));
 
         Assert.Equal(0, binding.DetachSemaphores(new VkSemaphore[2]));
@@ -287,10 +288,9 @@ public unsafe class OverlayBindingTests(GpuFixture fixture) : GpuTest(fixture)
         var rig = Rig;
         var images = Images(2);
         var flood = new Flood(rig, images);
-        var pipeline = new HdrPipeline(rig.Device, default);
         for (var round = 0; round < 40; round++)
         {
-            var binding = OverlayBinding.Create(pipeline, 2, [rig.QueueFamily]);
+            var binding = OverlayBinding.Create(rig.Device, null, 2, [rig.QueueFamily]);
             Assert.True(binding.TryDraw(rig.Queue, rig.QueueFamily, (uint)(round & 1), 0, null, flood, out var done));
             Consume(rig, done);
             Assert.True(binding.WaitIdle(Wait));
@@ -311,7 +311,7 @@ public unsafe class OverlayBindingTests(GpuFixture fixture) : GpuTest(fixture)
         var rig = Rig;
         var images = Images(3);
         var flood = new Flood(rig, images);
-        var binding = OverlayBinding.Create(new HdrPipeline(rig.Device, default), 3, [rig.QueueFamily]);
+        var binding = OverlayBinding.Create(rig.Device, null, 3, [rig.QueueFamily]);
         flood.Asked.Capacity = 4096;
         for (var frame = 0; frame < 30; frame++)
         {

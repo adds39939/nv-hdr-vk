@@ -1,6 +1,8 @@
 using NvHdrVk.Core.Color;
 using NvHdrVk.Core.Settings;
 using NvHdrVk.Vulkan.Tests.Support;
+using NvVkCommon.Vulkan;
+using NvVkCommon.Vulkan.Dispatch;
 using Vortice.Vulkan;
 
 namespace NvHdrVk.Vulkan.Tests;
@@ -163,7 +165,7 @@ public unsafe class FakeDeviceTests
         var e = Assert.Throws<VulkanException>(() => ShaderHdrConverter.Create(device, Good, HdrSettings.Default));
 
         Assert.Equal(VkResult.ErrorUnknown, e.Result);
-        Assert.Equal(nameof(VulkanDevice.FindMemoryType), e.Call);
+        Assert.Equal(nameof(ChainDevice.FindMemoryType), e.Call);
         Assert.Empty(FakeVulkan.Live);
         Assert.Empty(FakeVulkan.Errors);
     }
@@ -447,7 +449,7 @@ public unsafe class FakeDeviceTests
         }
 
         Assert.NotNull(thrown);
-        Assert.Equal(nameof(VulkanDevice.FindMemoryType), thrown.Call);
+        Assert.Equal(nameof(ChainDevice.FindMemoryType), thrown.Call);
         Assert.Empty(FakeVulkan.Live);
     }
 

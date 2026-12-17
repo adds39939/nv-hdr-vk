@@ -112,8 +112,8 @@ fix. The layer's log is `~/.local/state/nv-hdr-vk/layer.log`.
 
 ## Building
 
-This needs the .NET 11 SDK, plus clang and zlib to publish. What nv-hdr-vk and nv-vfg-vk share is in
-[nv-vk-common](https://github.com/adds39939/nv-vk-common), a submodule:
+This needs the .NET 11 SDK, plus clang and zlib to publish. What nv-hdr-vk and nv-vfg-vk share, the
+menu among it, is in [nv-vk-common](https://github.com/adds39939/nv-vk-common), a submodule:
 
 ```sh
 git clone --recurse-submodules https://github.com/adds39939/nv-hdr-vk.git

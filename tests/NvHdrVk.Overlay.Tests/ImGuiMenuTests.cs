@@ -1,6 +1,8 @@
 using NvHdrVk.Core.Settings;
 using NvHdrVk.Vulkan.Tests.Support;
 using NvVkCommon.Core.Color;
+using NvVkCommon.Core.Settings;
+using NvVkCommon.Overlay;
 
 namespace NvHdrVk.Overlay.Tests;
 
@@ -15,7 +17,7 @@ public sealed unsafe class ImGuiMenuTests
     private const int Width = 1920;
     private const int Height = 1080;
 
-    private readonly MenuModel _model = new();
+    private readonly HdrMenu _model = new();
     private MenuInput _input = new() { Width = Width, Height = Height, Seconds = 1f / 60 };
 
     [Fact]
@@ -134,21 +136,21 @@ public sealed unsafe class ImGuiMenuTests
     {
         using var menu = MenuSupport.NewMenu();
         Frames(menu, 3);
-        Assert.Equal(MenuPage.Picture, _model.Page);
+        Assert.Same(_model.Picture, _model.Page);
         Tap(menu, MenuKeys.Next);
-        Assert.Equal(MenuPage.Status, _model.Page);
+        Assert.Same(_model.Details, _model.Page);
         Tap(menu, MenuKeys.PageDown);
-        Assert.Equal(MenuPage.Menu, _model.Page);
+        Assert.Same(_model.MenuSettings, _model.Page);
         Tap(menu, MenuKeys.Next);
-        Assert.Equal(MenuPage.Calibrate, _model.Page);
+        Assert.Same(_model.Calibrate, _model.Page);
         Tap(menu, MenuKeys.Next);
-        Assert.Equal(MenuPage.Picture, _model.Page);
+        Assert.Same(_model.Picture, _model.Page);
         Tap(menu, MenuKeys.Next, MenuKeys.Shift);
-        Assert.Equal(MenuPage.Calibrate, _model.Page);
+        Assert.Same(_model.Calibrate, _model.Page);
         Tap(menu, MenuKeys.PageUp);
-        Assert.Equal(MenuPage.Menu, _model.Page);
+        Assert.Same(_model.MenuSettings, _model.Page);
         Tap(menu, MenuKeys.PageUp);
-        Assert.Equal(MenuPage.Status, _model.Page);
+        Assert.Same(_model.Details, _model.Page);
 
         // On the menu's own page the keys work its controls as on the first, from the first of them.
         Tap(menu, MenuKeys.Next);
@@ -168,31 +170,31 @@ public sealed unsafe class ImGuiMenuTests
         Frames(menu, 3);
         Assert.Empty(Markers(menu));
         Tap(menu, MenuKeys.Next, MenuKeys.Shift);
-        Assert.Equal(MenuPage.Calibrate, _model.Page);
+        Assert.Same(_model.Calibrate, _model.Page);
         Assert.Equal(CalibrationPattern.None, _model.Showing);
         Assert.Empty(Markers(menu));
 
         // Nothing is known of the display: the first control is the pattern, and under it the peak.
         Tap(menu, MenuKeys.Right);
         Assert.Equal(CalibrationPattern.Peak, _model.Showing);
-        Assert.Equal([MenuModel.PatternFieldNits, 1000f, 0f], Markers(menu));
+        Assert.Equal([HdrMenu.PatternFieldNits, 1000f, 0f], Markers(menu));
         Tap(menu, MenuKeys.Down);
         Tap(menu, MenuKeys.Right);
         Assert.Equal(1010, _model.Hdr.PeakNits);
-        Assert.Equal([MenuModel.PatternFieldNits, 1010f, 0f], Markers(menu));
+        Assert.Equal([HdrMenu.PatternFieldNits, 1010f, 0f], Markers(menu));
 
         // The other pattern: TrueHDR's middle grey beside the desktop's.
         Tap(menu, MenuKeys.Up);
         Tap(menu, MenuKeys.Right);
         Assert.Equal(CalibrationPattern.Brightness, _model.Showing);
-        Assert.Equal([203f * MenuModel.MiddleGreyOfWhite, 50f, 0f], Markers(menu));
+        Assert.Equal([203f * HdrMenu.MiddleGreyOfWhite, 50f, 0f], Markers(menu));
 
         // On another page nothing is drawn over the picture, and on this one again it is.
         Tap(menu, MenuKeys.Next);
-        Assert.Equal(MenuPage.Picture, _model.Page);
+        Assert.Same(_model.Picture, _model.Page);
         Assert.Empty(Markers(menu));
         Tap(menu, MenuKeys.Next, MenuKeys.Shift);
-        Assert.Equal([203f * MenuModel.MiddleGreyOfWhite, 50f, 0f], Markers(menu));
+        Assert.Equal([203f * HdrMenu.MiddleGreyOfWhite, 50f, 0f], Markers(menu));
 
         // The desktop says what the display shows: the button above the pattern takes its word, and is gone
         // once the peak is what it would make it.
@@ -279,12 +281,12 @@ public sealed unsafe class ImGuiMenuTests
     public void A_key_control_listens_until_it_is_pressed_again_or_escaped_or_left()
     {
         using var menu = MenuSupport.NewMenu();
-        _model.MenuKeyName.Set("Shift+F6");
-        _model.ToggleKeyName.Set("Shift+F7");
+        _model.KeyName(Hotkey.Menu).Set("Shift+F6");
+        _model.KeyName(Hotkey.Toggle).Set("Shift+F7");
         Frames(menu, 3);
         Tap(menu, MenuKeys.PageDown);
         Tap(menu, MenuKeys.PageDown);
-        Assert.Equal(MenuPage.Menu, _model.Page);
+        Assert.Same(_model.MenuSettings, _model.Page);
 
         Tap(menu, MenuKeys.End);
         _model.Requests = MenuRequests.None;
@@ -294,7 +296,7 @@ public sealed unsafe class ImGuiMenuTests
         Tap(menu, MenuKeys.Up);
         var named = Vertices(menu);
         Tap(menu, MenuKeys.Press);
-        Assert.Equal(MenuSetting.ToggleKey, _model.Recording);
+        Assert.Equal(Hotkey.Toggle, _model.Recording);
 
         // It says what it wants instead of the key's name.
         Assert.NotEqual(named, Vertices(menu));
@@ -303,16 +305,16 @@ public sealed unsafe class ImGuiMenuTests
 
         Tap(menu, MenuKeys.Up);
         Tap(menu, MenuKeys.Accept);
-        Assert.Equal(MenuSetting.MenuKey, _model.Recording);
+        Assert.Equal(Hotkey.Menu, _model.Recording);
         _model.Requests = MenuRequests.None;
         Tap(menu, MenuKeys.Cancel);
         Assert.Null(_model.Recording);
         Assert.Equal(MenuRequests.None, _model.Requests);
 
         Tap(menu, MenuKeys.Press);
-        Assert.Equal(MenuSetting.MenuKey, _model.Recording);
+        Assert.Equal(Hotkey.Menu, _model.Recording);
         Tap(menu, MenuKeys.Next);
-        Assert.Equal(MenuPage.Calibrate, _model.Page);
+        Assert.Same(_model.Calibrate, _model.Page);
         Assert.Null(_model.Recording);
         Assert.Equal(0, ImGuiMenu.ToolkitErrors);
     }
@@ -347,7 +349,7 @@ public sealed unsafe class ImGuiMenuTests
     public void The_pointer_presses_what_it_is_over()
     {
         using var menu = MenuSupport.NewMenu();
-        _model.Set(MenuSetting.MenuPosition, (int)OverlayPosition.TopLeft);
+        _model.MenuSettings.Position.Set((int)OverlayPosition.TopLeft);
         Frames(menu, 3);
 
         // Find the tick box by looking: sweep down the left of the menu, clicking, until the setting changes.
@@ -375,7 +377,7 @@ public sealed unsafe class ImGuiMenuTests
     public void A_slider_the_pointer_is_dragging_stays_where_it_is_when_the_pointer_leaves_the_picture()
     {
         using var menu = MenuSupport.NewMenu();
-        _model.Set(MenuSetting.MenuPosition, (int)OverlayPosition.TopLeft);
+        _model.MenuSettings.Position.Set((int)OverlayPosition.TopLeft);
         Frames(menu, 3);
 
         // Find a slider by looking: sweep down the menu pressing, until a number follows the pointer along. From
@@ -464,7 +466,7 @@ public sealed unsafe class ImGuiMenuTests
     public void The_menu_is_the_same_share_of_a_bigger_picture_and_follows_its_size_setting()
     {
         using var menu = MenuSupport.NewMenu();
-        _model.Set(MenuSetting.MenuPosition, (int)OverlayPosition.TopLeft);
+        _model.MenuSettings.Position.Set((int)OverlayPosition.TopLeft);
         Frames(menu, 3);
         var small = Extent(menu);
 
@@ -474,7 +476,7 @@ public sealed unsafe class ImGuiMenuTests
         Assert.InRange(big.Width / small.Width, 1.9f, 2.1f);
         Assert.InRange(big.Height / small.Height, 1.9f, 2.1f);
 
-        _model.Set(MenuSetting.MenuScale, 0.5f);
+        _model.MenuSettings.Scale.Set(0.5f);
         Frames(menu, 3);
         var halved = Extent(menu);
         Assert.InRange(halved.Width / big.Width, 0.45f, 0.55f);
@@ -489,7 +491,7 @@ public sealed unsafe class ImGuiMenuTests
     public void The_menu_sits_where_its_position_says(OverlayPosition position, float across, float down)
     {
         using var menu = MenuSupport.NewMenu();
-        _model.Set(MenuSetting.MenuPosition, (int)position);
+        _model.MenuSettings.Position.Set((int)position);
         Frames(menu, 3);
         var extent = Extent(menu);
         var centre = (X: extent.Left + (extent.Width / 2), Y: extent.Top + (extent.Height / 2));
@@ -505,8 +507,8 @@ public sealed unsafe class ImGuiMenuTests
         _model.Game.Set("Game.exe");
         _model.Source.Set("B8G8R8A8Unorm, sRGB");
         _model.Target.Set("HDR10");
-        _model.MenuKeyName.Set("Shift+F6");
-        _model.ToggleKeyName.Set("Ctrl+Alt+Shift+Super+PrintScreen");
+        _model.KeyName(Hotkey.Menu).Set("Shift+F6");
+        _model.KeyName(Hotkey.Toggle).Set("Ctrl+Alt+Shift+Super+PrintScreen");
         _model.Status = new MenuStatus { Width = Width, Height = Height, Converting = true, TrueHdr = TrueHdrState.Waiting, PresentMedianNs = 4500, PresentHighNs = 9250, FramesPerSecond = 120, GpuMemoryBytes = 207L << 20 };
 
         // Keys, the pointer, every page, values changing: all of it once before anything is counted.
@@ -535,32 +537,6 @@ public sealed unsafe class ImGuiMenuTests
         Assert.Equal(0, ImGuiMenu.ToolkitErrors);
     }
 
-    [Fact]
-    public void Opening_and_closing_a_thousand_times_leaves_nothing_behind()
-    {
-        using var menu = MenuSupport.NewMenu();
-        void Cycles(int count)
-        {
-            for (var i = 0; i < count; i++)
-            {
-                menu.Opened();
-                Frames(menu, 2);
-                Tap(menu, MenuKeys.Down);
-                Tap(menu, MenuKeys.Cancel);
-                Assert.Equal(MenuRequests.Close, _model.Requests);
-                _model.Requests = MenuRequests.None;
-            }
-        }
-
-        // A few first, for what the toolkit makes once and keeps.
-        Cycles(10);
-        var vertices = menu.DrawData->TotalVtxCount;
-        var before = menu.ToolkitAllocations;
-        Cycles(1000);
-        Assert.Equal(vertices, menu.DrawData->TotalVtxCount);
-        Assert.Equal(before, menu.ToolkitAllocations);
-    }
-
     /// <summary>
     /// The toolkit's assertions are in the library as it is packaged, and one that fails ends the process, which in
     /// the layer is the game. So: everything a game and a person can do to the menu, at random and for a long time,
@@ -576,7 +552,7 @@ public sealed unsafe class ImGuiMenuTests
         var random = new Random(seed);
         (int Width, int Height)[] sizes = [(1, 1), (64, 36), (640, 360), (1280, 720), (1920, 1080), (3840, 2160), (7680, 4320), (720, 1280), (5120, 1440), (0, 0), (-5, -5)];
         var keys = Enum.GetValues<MenuKeys>();
-        var settings = Enum.GetValues<MenuSetting>();
+        var controls = _model.Pages.ToArray().SelectMany(p => p.Controls.ToArray()).Distinct().ToArray();
         for (var frame = 0; frame < 20_000; frame++)
         {
             if (random.Next(400) == 0)
@@ -586,8 +562,8 @@ public sealed unsafe class ImGuiMenuTests
 
             if (random.Next(40) == 0)
             {
-                var control = MenuModel.ControlOf(settings[random.Next(settings.Length)]);
-                _model.Set(control.Setting, control.Minimum - 1 + ((float)random.NextDouble() * (control.Maximum - control.Minimum + 2)));
+                var control = controls[random.Next(controls.Length)];
+                control.Set(control.Minimum - 1 + ((float)random.NextDouble() * (control.Maximum - control.Minimum + 2)));
             }
 
             if (random.Next(300) == 0)
@@ -636,7 +612,7 @@ public sealed unsafe class ImGuiMenuTests
 
             Assert.True(_model.Hdr.IsValid);
             Assert.InRange(_model.Overlay.Scale, OverlaySettings.MinScale, OverlaySettings.MaxScale);
-            Assert.True(Enum.IsDefined(_model.Page));
+            Assert.True(_model.Pages.Contains(_model.Page));
         }
     }
 

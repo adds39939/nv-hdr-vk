@@ -4,6 +4,9 @@ using NvHdrVk.Core.Settings;
 using NvHdrVk.Vulkan;
 using NvHdrVk.Vulkan.Tests.Support;
 using NvVkCommon.Core.Color;
+using NvVkCommon.Core.Settings;
+using NvVkCommon.Overlay;
+using NvVkCommon.Vulkan.Dispatch;
 using Vortice.Vulkan;
 
 namespace NvHdrVk.Overlay.Tests;
@@ -37,16 +40,16 @@ public sealed unsafe class MenuPictureTests(GpuFixture fixture) : GpuTest(fixtur
     private const double FarPerMille = 0.5;
 
     [Theory]
-    [InlineData(MenuPage.Picture)]
-    [InlineData(MenuPage.Status)]
-    [InlineData(MenuPage.Menu)]
-    [InlineData(MenuPage.Calibrate)]
-    public void The_menu_in_sdr_looks_as_it_did(MenuPage page)
+    [InlineData("Picture")]
+    [InlineData("Status")]
+    [InlineData("Menu")]
+    [InlineData("Calibrate")]
+    public void The_menu_in_sdr_looks_as_it_did(string page)
     {
         using var menu = MenuSupport.NewMenu();
         using var picture = NewPicture(VkFormat.R8G8B8A8Unorm, 0.30f, 0.36f, 0.42f);
         using var renderer = MenuRenderer.Create(Rig.Device, new MenuTarget(Width, Height, VkFormat.R8G8B8A8Unorm, [picture.Image], VkImageLayout.TransferSrcOptimal, MenuEncoding.SrgbEncoded));
-        LooksAsItDid8($"menu-{page.ToString().ToLowerInvariant()}-sdr.png", Draw(menu, renderer, picture, page));
+        LooksAsItDid8($"menu-{page.ToLowerInvariant()}-sdr.png", Draw(menu, renderer, picture, page));
     }
 
     /// <summary>A save button that has saved says so, at the width it always has: the row does not move.</summary>
@@ -56,7 +59,7 @@ public sealed unsafe class MenuPictureTests(GpuFixture fixture) : GpuTest(fixtur
         using var menu = MenuSupport.NewMenu();
         using var picture = NewPicture(VkFormat.R8G8B8A8Unorm, 0.30f, 0.36f, 0.42f);
         using var renderer = MenuRenderer.Create(Rig.Device, new MenuTarget(Width, Height, VkFormat.R8G8B8A8Unorm, [picture.Image], VkImageLayout.TransferSrcOptimal, MenuEncoding.SrgbEncoded));
-        LooksAsItDid8("menu-picture-saved-sdr.png", Draw(menu, renderer, picture, MenuPage.Picture, m => m.Saved = MenuRequests.SaveForAll));
+        LooksAsItDid8("menu-picture-saved-sdr.png", Draw(menu, renderer, picture, "Picture", m => m.Saved = MenuRequests.SaveForAll));
     }
 
     /// <summary>Compares an 8-bit picture with its golden one, or writes that when the goldens are being updated.</summary>
@@ -96,7 +99,7 @@ public sealed unsafe class MenuPictureTests(GpuFixture fixture) : GpuTest(fixtur
         // A PQ picture of about 90 nits.
         using var picture = NewPicture(VkFormat.A2B10G10R10UnormPack32, 480 / 1023f, 500 / 1023f, 520 / 1023f);
         using var renderer = MenuRenderer.Create(Rig.Device, new MenuTarget(Width, Height, VkFormat.A2B10G10R10UnormPack32, [picture.Image], VkImageLayout.TransferSrcOptimal, MenuEncoding.Hdr10));
-        var pixels = Draw(menu, renderer, picture, MenuPage.Picture);
+        var pixels = Draw(menu, renderer, picture, "Picture");
         var samples = new ushort[Width * Height * 3];
         Hdr10Picture.ToRgb48(pixels, samples);
 
@@ -151,7 +154,7 @@ public sealed unsafe class MenuPictureTests(GpuFixture fixture) : GpuTest(fixtur
         using var menu = MenuSupport.NewMenu();
         using var picture = NewPicture(VkFormat.A2B10G10R10UnormPack32, 480 / 1023f, 500 / 1023f, 520 / 1023f);
         using var renderer = MenuRenderer.Create(Rig.Device, new MenuTarget(Width, Height, VkFormat.A2B10G10R10UnormPack32, [picture.Image], VkImageLayout.TransferSrcOptimal, MenuEncoding.Hdr10));
-        var pixels = Draw(menu, renderer, picture, MenuPage.Calibrate, model =>
+        var pixels = Draw(menu, renderer, picture, "Calibrate", model =>
         {
             model.Pattern = pattern;
             model.Hdr = model.Hdr with { PeakNits = 800, MiddleGrey = 70, PaperWhiteNits = 320f };
@@ -259,15 +262,15 @@ public sealed unsafe class MenuPictureTests(GpuFixture fixture) : GpuTest(fixtur
     }
 
     /// <summary>The menu with everything on it that a game would put there, a few frames in, over the picture.</summary>
-    private uint[] Draw(ImGuiMenu menu, MenuRenderer renderer, DeviceImage picture, MenuPage page, Action<MenuModel>? prepare = null)
+    private uint[] Draw(ImGuiMenu menu, MenuRenderer renderer, DeviceImage picture, string page, Action<HdrMenu>? prepare = null)
     {
-        var model = new MenuModel { Display = new DisplayLuminance(800, 500) };
+        var model = new HdrMenu { Display = new DisplayLuminance(800, 500) };
         prepare?.Invoke(model);
         model.Game.Set("Game.exe");
         model.Source.Set("B8G8R8A8_UNORM, sRGB");
         model.Target.Set("A2B10G10R10_UNORM, HDR10 (BT.2020, PQ)");
-        model.MenuKeyName.Set("Shift+F6");
-        model.ToggleKeyName.Set("Shift+F7");
+        model.KeyName(Hotkey.Menu).Set("Shift+F6");
+        model.KeyName(Hotkey.Toggle).Set("Shift+F7");
         model.Status = new MenuStatus { Width = 3840, Height = 2160, Converting = true, TrueHdr = TrueHdrState.Converting, PresentMedianNs = 4750, PresentHighNs = 8000, FramesPerSecond = 120, GpuMemoryBytes = 207L << 20 };
         var input = new MenuInput { Width = Width, Height = Height, Seconds = 1f / 60 };
 
@@ -277,7 +280,7 @@ public sealed unsafe class MenuPictureTests(GpuFixture fixture) : GpuTest(fixtur
             menu.Frame(model, input);
         }
 
-        for (var turns = 0; model.Page != page && turns < 4; turns++)
+        for (var turns = 0; model.Page.Name != page && turns < 4; turns++)
         {
             input.Held = input.Pressed = MenuKeys.Next;
             menu.Frame(model, input);
@@ -286,7 +289,7 @@ public sealed unsafe class MenuPictureTests(GpuFixture fixture) : GpuTest(fixtur
             menu.Frame(model, input);
         }
 
-        Assert.Equal(page, model.Page);
+        Assert.Equal(page, model.Page.Name);
         var commands = Rig.NewCommandBuffer();
         Rig.Begin(commands);
         Assert.True(renderer.Record(commands, 0, menu.DrawData, model.WhiteNits), renderer.LastFailure);

@@ -2,7 +2,7 @@ namespace NvHdrVk.Overlay;
 
 /// <summary>
 /// The numbers of the status page. The host fills them in before a frame of the menu; they cost it nothing to keep
-/// up to date. The page's words (the formats, why the picture is not converted) are in <see cref="MenuModel"/>.
+/// up to date. The page's words (the formats, why the picture is not converted) are in <see cref="HdrMenu"/>.
 /// </summary>
 public struct MenuStatus : IEquatable<MenuStatus>
 {
@@ -11,7 +11,7 @@ public struct MenuStatus : IEquatable<MenuStatus>
 
     public int Height { get; set; }
 
-    /// <summary>The picture is being converted. False: <see cref="MenuModel.Reason"/> says why not.</summary>
+    /// <summary>The picture is being converted. False: <see cref="HdrMenu.Reason"/> says why not.</summary>
     public bool Converting { get; set; }
 
     /// <summary>Where TrueHDR is with the picture, while it is converted.</summary>

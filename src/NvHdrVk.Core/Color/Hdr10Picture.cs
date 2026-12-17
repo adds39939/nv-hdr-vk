@@ -1,3 +1,5 @@
+using NvVkCommon.Core.Color;
+
 namespace NvHdrVk.Core.Color;
 
 /// <summary>What an HDR10 picture asks of a display, in nits.</summary>

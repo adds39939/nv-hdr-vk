@@ -2,6 +2,7 @@ using NvHdrVk.Core.Settings;
 using NvHdrVk.Overlay;
 using NvHdrVk.Vulkan.Tests.Support;
 using NvVkCommon.Core.Color;
+using NvVkCommon.Overlay;
 
 namespace NvHdrVk.Layer.Tests;
 
@@ -74,52 +75,52 @@ public sealed unsafe partial class LayerControlTests
         var swapchain = Create();
         LayerControl.Attach(_keyboard);
         FakeVulkan.HdrMetadata.Clear();
-        Assert.True(LayerMenu.Set(true).Succeeded);
+        Assert.True(LayerMenu.Instance.Set(true).Succeeded);
         Present(swapchain, 0);
         Present(swapchain, 1);
         Assert.Empty(FakeVulkan.HdrMetadata);
 
         // The calibration page's first control, with nothing known of the display, is the pattern.
-        var model = LayerMenu.Model!;
+        var model = LayerMenu.Instance.Model!;
         var shown = Device.Swapchains.Values()[0];
-        TurnTo(swapchain, MenuPage.Calibrate);
-        Assert.Equal(CalibrationPattern.None, LayerMenu.PatternOn(shown));
+        TurnTo(swapchain, "Calibrate");
+        Assert.Equal(CalibrationPattern.None, LayerMenu.Instance.PatternOn(shown));
         Assert.Empty(FakeVulkan.HdrMetadata);
 
         // The frame that draws the pattern says so; the present after it tells the display.
         Tap(swapchain, Right);
         Present(swapchain, 2);
         Assert.Equal(CalibrationPattern.Peak, model.Pattern);
-        Assert.Equal(CalibrationPattern.Peak, LayerMenu.PatternOn(shown));
-        Assert.Equal([MenuModel.PatternFieldNits], FakeVulkan.HdrMetadata);
+        Assert.Equal(CalibrationPattern.Peak, LayerMenu.Instance.PatternOn(shown));
+        Assert.Equal([HdrMenu.PatternFieldNits], FakeVulkan.HdrMetadata);
 
         // The other pattern is no brighter than the picture is: the paper white again.
         var white = HdrSettings.Default.PaperWhiteNits;
         Tap(swapchain, Right);
         Present(swapchain, 2);
-        Assert.Equal(CalibrationPattern.Brightness, LayerMenu.PatternOn(shown));
-        Assert.Equal([MenuModel.PatternFieldNits, white], FakeVulkan.HdrMetadata);
+        Assert.Equal(CalibrationPattern.Brightness, LayerMenu.Instance.PatternOn(shown));
+        Assert.Equal([HdrMenu.PatternFieldNits, white], FakeVulkan.HdrMetadata);
         Tap(swapchain, Left);
         Present(swapchain, 2);
-        Assert.Equal([MenuModel.PatternFieldNits, white, MenuModel.PatternFieldNits], FakeVulkan.HdrMetadata);
+        Assert.Equal([HdrMenu.PatternFieldNits, white, HdrMenu.PatternFieldNits], FakeVulkan.HdrMetadata);
 
         // Another page: the pattern is gone, and so is its brightness. Back on its page it is there again.
         Tap(swapchain, Tab);
         Present(swapchain, 2);
-        Assert.Equal(MenuPage.Picture, model.Page);
-        Assert.Equal(CalibrationPattern.None, LayerMenu.PatternOn(shown));
-        Assert.Equal([MenuModel.PatternFieldNits, white, MenuModel.PatternFieldNits, white], FakeVulkan.HdrMetadata);
+        Assert.Equal("Picture", model.Page.Name);
+        Assert.Equal(CalibrationPattern.None, LayerMenu.Instance.PatternOn(shown));
+        Assert.Equal([HdrMenu.PatternFieldNits, white, HdrMenu.PatternFieldNits, white], FakeVulkan.HdrMetadata);
         Tap(swapchain, Tab);
         Tap(swapchain, Tab);
         Tap(swapchain, Tab);
         Present(swapchain, 2);
-        Assert.Equal([MenuModel.PatternFieldNits, white, MenuModel.PatternFieldNits, white, MenuModel.PatternFieldNits], FakeVulkan.HdrMetadata);
+        Assert.Equal([HdrMenu.PatternFieldNits, white, HdrMenu.PatternFieldNits, white, HdrMenu.PatternFieldNits], FakeVulkan.HdrMetadata);
 
         // The menu closed while the pattern shows: the picture is the game's again, and said to be.
-        Assert.True(LayerMenu.Set(false).Succeeded);
-        Assert.Equal(CalibrationPattern.None, LayerMenu.PatternOn(shown));
+        Assert.True(LayerMenu.Instance.Set(false).Succeeded);
+        Assert.Equal(CalibrationPattern.None, LayerMenu.Instance.PatternOn(shown));
         Present(swapchain, 0);
-        Assert.Equal([MenuModel.PatternFieldNits, white, MenuModel.PatternFieldNits, white, MenuModel.PatternFieldNits, white], FakeVulkan.HdrMetadata);
+        Assert.Equal([HdrMenu.PatternFieldNits, white, HdrMenu.PatternFieldNits, white, HdrMenu.PatternFieldNits, white], FakeVulkan.HdrMetadata);
         Assert.Empty(FakeVulkan.Errors);
     }
 }

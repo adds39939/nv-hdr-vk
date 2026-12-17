@@ -38,5 +38,6 @@ OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWA
 
 ## DejaVu Sans
 
-The font's licence is `src/NvHdrVk.Overlay/Fonts/DejaVu-LICENSE.txt` in the source tree, and
+The font comes with nv-vk-common, a submodule. Its licence is
+`external/nv-vk-common/src/NvVkCommon.Overlay/Fonts/DejaVu-LICENSE.txt` in the source tree, and
 `DejaVu-LICENSE.txt` in a release archive.

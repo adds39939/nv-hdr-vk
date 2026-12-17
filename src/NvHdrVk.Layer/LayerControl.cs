@@ -5,8 +5,10 @@ using NvHdrVk.Core.Conversion;
 using NvHdrVk.Core.Diagnostics;
 using NvHdrVk.Core.Settings;
 using NvVkCommon.Core.Color;
+using NvVkCommon.Core.Control;
 using NvVkCommon.Core.Settings;
 using NvVkCommon.Input;
+using NvVkCommon.Overlay;
 
 namespace NvHdrVk.Layer;
 
@@ -16,7 +18,7 @@ namespace NvHdrVk.Layer;
 /// Both are looked at by the thread that presents, between the game's call and the conversion: a change made here
 /// is in the settings the same present reads. Nothing here waits: the socket is polled without blocking, and so are
 /// the keyboards. Nothing starts a thread but the menu's capture of the keyboard and the pointer, which has a timer while
-/// it lasts (<see cref="CaptureTimeoutMs"/>). Neither is looked at with every present: the socket twenty times a
+/// it lasts (<see cref="GameMenu.CaptureTimeoutMs"/>). Neither is looked at with every present: the socket twenty times a
 /// second while nobody is connected to it, the keyboards sixty times (see <see cref="IdleSocketIntervalNs"/> and
 /// <see cref="KeyboardIntervalNs"/> for why).
 /// </para>
@@ -67,29 +69,6 @@ internal static class LayerControl
     /// <summary>How many swapchains <c>status</c> describes.</summary>
     private const int SwapchainsListed = 8;
 
-    /// <summary>
-    /// The menu's capture (<see cref="MenuCapture"/>) is given up when the game has not presented for this long: it is
-    /// polled only as the game presents, and a game that has stopped (hung, or busy loading) would otherwise keep the
-    /// desktop's keyboard and pointer, which reach nothing else while it has them. A timer looks this often, and only
-    /// while there is a capture.
-    /// </summary>
-    internal const int CaptureTimeoutMs = 1000;
-
-    /// <summary>
-    /// A capture that took the keyboard is given up this soon when the game stopped presenting as it lost the
-    /// keyboard (within <see cref="KeyboardSettleMs"/> of the capture being shown): some games draw nothing while
-    /// their window is not the active one, and would show no menu to work. The game has its keyboard back, and from
-    /// then on the menu takes the pointer alone in this process (<see cref="KeyboardStaysWithGame"/>). A game that
-    /// merely stalls for this long just after the menu opened is taken for one too, and keeps its keyboard for nothing.
-    /// </summary>
-    internal const int DefaultKeyboardTimeoutMs = 300;
-
-    /// <summary><see cref="DefaultKeyboardTimeoutMs"/>, but for tests, whose presents are a test's steps and may be far apart: more than <see cref="CaptureTimeoutMs"/> and no capture is given up for the keyboard's sake.</summary>
-    internal static int KeyboardTimeoutMs { get; set; } = DefaultKeyboardTimeoutMs;
-
-    /// <summary>A game that last presented within this long of losing the keyboard stopped because it lost it.</summary>
-    internal const int KeyboardSettleMs = 500;
-
     private static readonly Lock Gate = new();
     private static LiveSettings? _live;
 
@@ -110,17 +89,6 @@ internal static class LayerControl
     private static long _allocated;
     private static long _failures;
 
-    // The menu's capture. Touched only by whoever holds _polling: a present, or the timer that gives it up.
-    private static int _captureWanted = 1;
-    private static MenuCapture? _capture;
-    private static bool _captureTried;
-    private static bool _captureSaid;
-    private static long _capturePolledMs;
-    private static long _captureShownMs;
-    private static Timer? _captureTimer;
-    private static long _captures;
-    private static int _keyboardStays;
-
     /// <summary>The settings as they are changed while the game runs. Null before the layer has started.</summary>
     public static LiveSettings? Live => Volatile.Read(ref _live);
 
@@ -139,33 +107,6 @@ internal static class LayerControl
     /// <summary>How many keyboards are listened to.</summary>
     public static int Keyboards => Volatile.Read(ref _keyboards).Length;
 
-    /// <summary>How many times the menu has had the keyboard and the pointer to itself.</summary>
-    public static long Captures => Interlocked.Read(ref _captures);
-
-    /// <summary>
-    /// Makes the menu's capture when the menu opens: by default a Wayland surface of the layer's own, where the game is on
-    /// Wayland. Null where there is none to be had. Its second argument is false for a capture of the pointer alone
-    /// (<see cref="KeyboardStaysWithGame"/>). Tests give one of their own.
-    /// </summary>
-    internal static Func<GameKeyboard[], bool, MenuCapture?> CaptureFactory { get; set; } = StartCapture;
-
-    /// <summary>
-    /// The game stopped presenting when the menu took the keyboard from it, so the menu leaves it the keyboard from
-    /// now on and takes the pointer alone: the game is sent the menu's keys too, as on a desktop with no capture.
-    /// </summary>
-    internal static bool KeyboardStaysWithGame
-    {
-        get => Volatile.Read(ref _keyboardStays) != 0;
-        set => Volatile.Write(ref _keyboardStays, value ? 1 : 0);
-    }
-
-    /// <summary>The menu takes the keyboard and the pointer while it is open: what <see cref="Configure"/> was told, which tests change.</summary>
-    internal static bool CaptureWanted
-    {
-        get => Volatile.Read(ref _captureWanted) != 0;
-        set => Volatile.Write(ref _captureWanted, value ? 1 : 0);
-    }
-
     /// <summary>Called once, when the layer has read its settings. Makes nothing but the object.</summary>
     /// <param name="live">The settings.</param>
     /// <param name="captureMenu">The menu takes the keyboard and the pointer while it is open (<c>NV_HDR_VK_MENU_CAPTURE</c>).</param>
@@ -175,7 +116,7 @@ internal static class LayerControl
         {
             _live = live;
             _target = new Target(live);
-            Volatile.Write(ref _captureWanted, captureMenu ? 1 : 0);
+            LayerMenu.Instance.CaptureWanted = captureMenu;
         }
     }
 
@@ -184,7 +125,7 @@ internal static class LayerControl
     /// to change. Starts the socket when this process has none, and the keyboard of the swapchain's surface when a
     /// hotkey is bound.
     /// </summary>
-    public static void OnSwapchain(SurfaceState? surface)
+    public static void OnSwapchain(GameSurface? surface)
     {
         try
         {
@@ -215,7 +156,7 @@ internal static class LayerControl
     }
 
     /// <summary>The game destroys a surface: its keyboard goes first, while the display it listens on is still there.</summary>
-    public static void OnSurfaceDestroyed(SurfaceState surface) => Take(surface)?.Dispose();
+    public static void OnSurfaceDestroyed(GameSurface surface) => Take(surface)?.Dispose();
 
     /// <summary>
     /// The game destroyed an instance and left a surface of it alive, which Vulkan forbids and nothing prevents.
@@ -223,13 +164,13 @@ internal static class LayerControl
     /// which would speak to the display, but abandoned: no longer looked at, and what it made on the display left
     /// where it is.
     /// </summary>
-    public static void OnSurfaceAbandoned(SurfaceState surface) => Take(surface)?.Abandon();
+    public static void OnSurfaceAbandoned(GameSurface surface) => Take(surface)?.Abandon();
 
     /// <summary>
     /// Takes the surface's keyboard out of what a present looks at. A present that still holds the array from before
     /// may poll it once more: disposal waits for a poll that is under way, and a poll after it does nothing.
     /// </summary>
-    private static GameKeyboard? Take(SurfaceState surface)
+    private static GameKeyboard? Take(GameSurface surface)
     {
         lock (Gate)
         {
@@ -253,18 +194,7 @@ internal static class LayerControl
         }
 
         // Nothing presents any more: the desktop's keyboard and pointer are given back now, not when the timer notices.
-        if (Interlocked.CompareExchange(ref _polling, 1, 0) == 0)
-        {
-            try
-            {
-                EndCapture(null);
-                _captureTried = false;
-            }
-            finally
-            {
-                Volatile.Write(ref _polling, 0);
-            }
-        }
+        LayerMenu.Instance.EndCapture();
 
         ControlServer? server;
         lock (Gate)
@@ -282,7 +212,7 @@ internal static class LayerControl
 
         server.Dispose();
         LayerLog.Buffer.Write(LogLevel.Info, $"control: closed: changes={Changes} hotkeys={Hotkeys} control_allocated_bytes={AllocatedBytes} control_failures={Interlocked.Read(ref _failures)}");
-        if (LayerMenu.Summary() is { } menu)
+        if (LayerMenu.Instance.Summary() is { } menu)
         {
             LayerLog.Buffer.Write(LogLevel.Info, $"{menu}");
         }
@@ -309,7 +239,7 @@ internal static class LayerControl
         var server = Volatile.Read(ref _server);
         var keyboards = Volatile.Read(ref _keyboards);
         var socketDue = server is not null && (every == 0 || nowNs - Volatile.Read(ref _socketLookedNs) >= IdleSocketIntervalNs || server.HasClients);
-        var keysDue = keyboards.Length != 0 && (every == 0 || LayerMenu.IsOpen || nowNs - Volatile.Read(ref _keysLookedNs) >= KeyboardIntervalNs);
+        var keysDue = keyboards.Length != 0 && (every == 0 || LayerMenu.Instance.IsOpen || nowNs - Volatile.Read(ref _keysLookedNs) >= KeyboardIntervalNs);
         if ((!socketDue && !keysDue) || Interlocked.CompareExchange(ref _polling, 1, 0) != 0)
         {
             return 0;
@@ -331,85 +261,17 @@ internal static class LayerControl
             {
                 Volatile.Write(ref _keysLookedNs, nowNs);
                 var settings = target.Current;
-                var tracker = new HotkeyTracker(settings.MenuKey, settings.ToggleKey);
-                var fired = HotkeyActions.None;
-                var held = Overlay.MenuKeys.None;
-                var mouse = default(PointerState);
-                GameKeyboard? over = null;
-                var wheel = 0;
+                var fired = LayerMenu.Instance.Look(keyboards, settings.MenuKey, settings.ToggleKey, nowNs);
 
-                // The pointer is followed only while the menu is open; a keyboard told otherwise gives its own back.
-                // While the menu is open it takes the keyboard and the pointer from the game, where it can: what the
-                // capture has, the game's keyboards are not told of.
-                var open = LayerMenu.IsOpen;
-                var capture = open ? PollCapture(keyboards) : EndCaptureOfClosedMenu();
-
-                // While one of the menu's key controls listens, the next key pressed is for it alone: it neither fires
-                // a hotkey nor works the menu.
-                var listening = open && LayerMenu.IsListening(nowNs);
+                // The first surface the desktop has spoken of: a game has one, as near as makes no difference. Only what
+                // a surface is known to be shown at is learned. A surface the desktop has not spoken of yet (a window
+                // made again a moment ago) says nothing, and what was known stays.
                 var luminance = default(DisplayLuminance);
-                for (var i = 0; i < keyboards.Length; i++)
+                for (var i = 0; i < keyboards.Length && !luminance.IsKnown; i++)
                 {
-                    keyboards[i].WatchPointer = open;
-                    keyboards[i].Poll(nowNs);
-                    if (listening)
-                    {
-                        LayerMenu.Hear(in keyboards[i].State);
-                    }
-                    else
-                    {
-                        fired |= tracker.Update(in keyboards[i].State);
-                    }
-
-                    if (!luminance.IsKnown)
-                    {
-                        // The first surface the desktop has spoken of: a game has one, as near as makes no difference.
-                        luminance = keyboards[i].Luminance;
-                    }
-
-                    if (open)
-                    {
-                        held |= listening ? LayerMenu.Down(in keyboards[i].State) : LayerMenu.Keys(in keyboards[i].State);
-                        ref readonly var pointed = ref keyboards[i].Mouse;
-                        wheel += pointed.Wheel;
-                        if (pointed.Inside && !mouse.Inside)
-                        {
-                            mouse = pointed;
-                            over = keyboards[i];
-                        }
-                    }
+                    luminance = keyboards[i].Luminance;
                 }
 
-                if (capture is { State: CaptureState.Captured })
-                {
-                    if (listening)
-                    {
-                        LayerMenu.Hear(in capture.Keys);
-                        held |= LayerMenu.Down(in capture.Keys);
-                    }
-                    else
-                    {
-                        fired |= tracker.Update(in capture.Keys);
-                        held |= LayerMenu.Keys(in capture.Keys);
-                    }
-                }
-
-                if (capture is { State: CaptureState.Captured, Mouse.Inside: true })
-                {
-                    LayerMenu.Steer(in capture.Mouse, capture.SurfaceWidth);
-                }
-                else if (open)
-                {
-                    // Not the capture's pointer (yet, or not at all: its surface is on another display than the
-                    // pointer, where the desktop put it): the game's works the menu as it does without one.
-                    LayerMenu.Unsteer();
-                    LayerMenu.Point(in mouse, wheel, over);
-                }
-
-                LayerMenu.Hold(held, listening);
-
-                // Only what a surface is known to be shown at is learned. A surface the desktop has not spoken of
-                // yet (a window made again a moment ago) says nothing, and what was known stays.
                 luminance = LayerRuntime.Treatment.On(luminance);
                 if (luminance.IsKnown && luminance != Display)
                 {
@@ -421,9 +283,9 @@ internal static class LayerControl
                     target.Fire(fired);
 
                     // A hotkey that closed the menu gives the keyboard back with it, not a poll later.
-                    if (!LayerMenu.IsOpen)
+                    if (!LayerMenu.Instance.IsOpen)
                     {
-                        EndCaptureOfClosedMenu();
+                        LayerMenu.Instance.EndCapture();
                     }
                 }
             }
@@ -446,162 +308,6 @@ internal static class LayerControl
         }
 
         return allocated;
-    }
-
-    /// <summary>
-    /// The menu's capture, once the menu is open: made the first time (once for each opening of the menu: one the
-    /// desktop refuses is not asked for again until the menu opens again), and polled. One that has failed is given up,
-    /// and the game has its keyboard and pointer back. Called by the present that holds <c>_polling</c>.
-    /// </summary>
-    private static MenuCapture? PollCapture(GameKeyboard[] keyboards)
-    {
-        var capture = _capture;
-        if (capture is null)
-        {
-            if (_captureTried)
-            {
-                return null;
-            }
-
-            _captureTried = true;
-            try
-            {
-                capture = Volatile.Read(ref _captureWanted) != 0 ? CaptureFactory(keyboards, !KeyboardStaysWithGame) : null;
-            }
-#pragma warning disable CA1031 // The menu works without it.
-            catch (Exception e)
-#pragma warning restore CA1031
-            {
-                Interlocked.Increment(ref _failures);
-                LayerLog.Buffer.Write(LogLevel.Warning, $"menu: the keyboard and the pointer are the game's too: {e.Message}");
-                return null;
-            }
-
-            if (capture is null)
-            {
-                return null;
-            }
-
-            _capture = capture;
-            _captureSaid = false;
-            Volatile.Write(ref _capturePolledMs, Environment.TickCount64);
-
-            // One that has the keyboard is looked at sooner: a game that stops when it loses it shows nothing meanwhile.
-            var every = (capture.TakesKeyboard ? Math.Min(KeyboardTimeoutMs, CaptureTimeoutMs) : CaptureTimeoutMs) / 4;
-            _captureTimer = new Timer(static _ => WatchCapture(), null, every, every);
-        }
-
-        capture.Poll();
-        var now = Environment.TickCount64;
-        Volatile.Write(ref _capturePolledMs, now);
-        switch (capture.State)
-        {
-            case CaptureState.Captured when !_captureSaid:
-                _captureSaid = true;
-                _captureShownMs = now;
-                Interlocked.Increment(ref _captures);
-                if (capture.TakesKeyboard)
-                {
-                    LayerLog.Buffer.Write(LogLevel.Info, $"menu: has the keyboard and the pointer while it is open: the game is sent neither");
-                }
-                else
-                {
-                    LayerLog.Buffer.Write(LogLevel.Info, $"menu: has the pointer while it is open: the keyboard stays with the game, which is sent the menu's keys too");
-                }
-
-                break;
-            case CaptureState.Unavailable or CaptureState.Lost:
-                EndCapture($"menu: the keyboard and the pointer are the game's too: {capture.Problem ?? "the capture ended"}");
-                return null;
-        }
-
-        return capture;
-    }
-
-    /// <summary>The menu is closed: its capture goes, and the next opening asks for one again.</summary>
-    private static MenuCapture? EndCaptureOfClosedMenu()
-    {
-        EndCapture(null);
-        _captureTried = false;
-        return null;
-    }
-
-    /// <summary>Gives the game its keyboard and pointer back, saying why where there is something to say.</summary>
-    private static void EndCapture(string? why)
-    {
-        var capture = _capture;
-        if (capture is null)
-        {
-            return;
-        }
-
-        _capture = null;
-        _captureTimer?.Dispose();
-        _captureTimer = null;
-        capture.Dispose();
-        LayerMenu.Unsteer();
-        if (why is not null)
-        {
-            LayerLog.Buffer.Write(LogLevel.Warning, $"{why}");
-        }
-    }
-
-    /// <summary>
-    /// The timer's look: a capture the game has stopped polling is given up, unless a present is polling it now. One
-    /// that the game stopped polling as it lost the keyboard is given up sooner, and the next is of the pointer alone:
-    /// the menu, still open, asks for it as soon as the game presents again.
-    /// </summary>
-    private static void WatchCapture()
-    {
-        if (Environment.TickCount64 - Volatile.Read(ref _capturePolledMs) < Math.Min(KeyboardTimeoutMs, CaptureTimeoutMs) || Interlocked.CompareExchange(ref _polling, 1, 0) != 0)
-        {
-            return;
-        }
-
-        try
-        {
-            var polled = Volatile.Read(ref _capturePolledMs);
-            var idle = Environment.TickCount64 - polled;
-            if (_capture is { TakesKeyboard: true } && _captureSaid && idle >= KeyboardTimeoutMs && polled - _captureShownMs < KeyboardSettleMs)
-            {
-                KeyboardStaysWithGame = true;
-                EndCapture(FormattableString.Invariant($"menu: the game stopped presenting when the menu took the keyboard ({idle} ms without a present): it has the keyboard back, and the menu takes the pointer alone from now on"));
-                _captureTried = false;
-            }
-            else if (_capture is not null && idle >= CaptureTimeoutMs)
-            {
-                var what = _capture.TakesKeyboard ? "the keyboard and the pointer are" : "the pointer is";
-                EndCapture(FormattableString.Invariant($"menu: the game has not presented for {CaptureTimeoutMs} ms: {what} given back to the desktop"));
-            }
-        }
-#pragma warning disable CA1031 // A timer's thread has nobody to throw to.
-        catch (Exception)
-#pragma warning restore CA1031
-        {
-            Interlocked.Increment(ref _failures);
-        }
-        finally
-        {
-            Volatile.Write(ref _polling, 0);
-        }
-    }
-
-    /// <summary>
-    /// The default capture: a surface of the layer's own on the desktop's Wayland connection, where the game is on
-    /// Wayland (one of its keyboards is a Wayland one), at the socket libwayland would connect to. The layer is in the
-    /// game's process, so this is the environment the game's own libwayland read.
-    /// </summary>
-    private static MenuCapture? StartCapture(GameKeyboard[] keyboards, bool keyboardToo)
-    {
-        foreach (var keyboard in keyboards)
-        {
-            if (keyboard is WaylandKeyboard)
-            {
-                return WaylandMenuCapture.TryStart(WaylandMenuCapture.SocketPath(Environment.GetEnvironmentVariable), "nv-hdr-vk", keyboardToo);
-            }
-        }
-
-        return null;
     }
 
     /// <summary>Counts something the menu did to the settings, and says it in the log while changes are few.</summary>
@@ -650,6 +356,7 @@ internal static class LayerControl
             // gone), and a look the parent was in the middle of at the fork is no thread's of this process.
             Volatile.Read(ref _server)?.Dispose();
             Volatile.Write(ref _polling, 0);
+            LayerMenu.Instance.OnFork();
         }
 
         _serverProcess = process;
@@ -665,7 +372,7 @@ internal static class LayerControl
     }
 
     /// <summary>False when there was nothing to try: no key is bound.</summary>
-    private static bool StartKeyboard(SurfaceState surface)
+    private static bool StartKeyboard(GameSurface surface)
     {
         var settings = _live!.Current;
         if (!ListensToSurfaces || (!settings.MenuKey.IsBound && !settings.ToggleKey.IsBound))
@@ -674,18 +381,17 @@ internal static class LayerControl
             return false;
         }
 
-        // The numbers of the two enumerations are the same, by design of both. An X11 keyboard is heard on a
-        // connection of the layer's own, to the display the game's environment names.
-        var keyboard = GameKeyboard.TryCreate((WindowSystem)(int)surface.Kind, surface.Display, surface.Window, null, followLuminance: true);
+        // An X11 keyboard is heard on a connection of the layer's own, to the display the game's environment names.
+        var keyboard = GameKeyboard.TryCreate(surface.WindowSystem, surface.Display, surface.Window, null, followLuminance: true);
         if (keyboard is null)
         {
-            LayerLog.Buffer.Write(LogLevel.Info, $"hotkeys: none on this {SwapchainHooks.SurfaceName(surface.Kind)} surface: its keyboard cannot be listened to");
+            LayerLog.Buffer.Write(LogLevel.Info, $"hotkeys: none on this {SwapchainHooks.SurfaceName(surface.WindowSystem)} surface: its keyboard cannot be listened to");
             return true;
         }
 
         surface.Keyboard = keyboard;
         Volatile.Write(ref _keyboards, [.. _keyboards, keyboard]);
-        LayerLog.Buffer.Write(LogLevel.Info, $"hotkeys: toggle={Name(settings.ToggleKey)} menu={Name(settings.MenuKey)}, heard on the {SwapchainHooks.SurfaceName(surface.Kind)} surface's keyboard");
+        LayerLog.Buffer.Write(LogLevel.Info, $"hotkeys: toggle={Name(settings.ToggleKey)} menu={Name(settings.MenuKey)}, heard on the {SwapchainHooks.SurfaceName(surface.WindowSystem)} surface's keyboard");
         return true;
     }
 
@@ -813,7 +519,7 @@ internal static class LayerControl
             lines.Add(Display is { IsKnown: true } display
                 ? string.Create(CultureInfo.InvariantCulture, $"display=max {display.MaxNits:0} reference {display.ReferenceNits:0} picture_reference {display.PictureReference:0} peak_here {display.PeakInPictureNits:0} matching_peak_nits {display.PeakSetting}")
                 : "display=unknown");
-            LayerMenu.AddStatus(lines);
+            LayerMenu.Instance.AddStatus(lines);
             if (LayerRuntime.DumpRequested)
             {
                 lines.Add("dump=pending");
@@ -838,14 +544,14 @@ internal static class LayerControl
 
         public ControlResult DumpFrame(string? prefix) => Note("dump-frame", AskForFrame(prefix));
 
-        public ControlResult Menu(string? action) => Note(action is null ? "menu" : $"menu {action}", LayerMenu.Set(action is null ? null : action == "open"));
+        public ControlResult Menu(string? action) => Note(action is null ? "menu" : $"menu {action}", LayerMenu.Instance.Set(action is null ? null : action == "open"));
 
         public void Fire(HotkeyActions fired)
         {
             if ((fired & HotkeyActions.Menu) != 0)
             {
                 Interlocked.Increment(ref _hotkeys);
-                Note("hotkey menu", LayerMenu.Set(null));
+                Note("hotkey menu", LayerMenu.Instance.Set(null));
             }
 
             if ((fired & HotkeyActions.Toggle) != 0)

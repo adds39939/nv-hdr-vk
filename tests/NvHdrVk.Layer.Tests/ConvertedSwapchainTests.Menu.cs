@@ -2,6 +2,7 @@ using System.Globalization;
 using NvHdrVk.Core.Color;
 using NvHdrVk.Core.Settings;
 using NvHdrVk.Tests.Shared;
+using NvVkCommon.Core.Color;
 
 namespace NvHdrVk.Layer.Tests;
 

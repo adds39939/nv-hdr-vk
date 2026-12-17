@@ -4,6 +4,7 @@ using NvHdrVk.Core.Conversion;
 using NvHdrVk.Core.Settings;
 using NvHdrVk.Vulkan;
 using NvHdrVk.Vulkan.Tests.Support;
+using NvVkCommon.Vulkan.Dispatch;
 using Vortice.Vulkan;
 
 namespace NvHdrVk.Pipeline.Tests;

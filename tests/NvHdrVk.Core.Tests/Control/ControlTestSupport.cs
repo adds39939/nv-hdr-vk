@@ -3,6 +3,7 @@ using System.Text;
 using NvHdrVk.Core.Control;
 using NvHdrVk.Core.Settings;
 using NvHdrVk.Core.Threading;
+using NvVkCommon.Core.Control;
 
 namespace NvHdrVk.Core.Tests.Control;
 

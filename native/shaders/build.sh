@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Regenerates the checked-in SPIR-V for the shader converter (hdr.*) and the menu (menu.*).
+# Regenerates the checked-in SPIR-V for the shader converter. (The menu's shaders are nv-vk-common's.)
 #
 #   native/shaders/build.sh            write native/shaders/spirv/*.spv and spirv/COMPILER
 #   native/shaders/build.sh <outdir>   write into <outdir> instead (the up-to-date test uses this)
@@ -33,8 +33,6 @@ build() {
 build hdr.vert hdr.vert
 build hdr.frag hdr.frag
 build hdr.table.frag hdr.frag TABLE
-build menu.vert menu.vert
-build menu.frag menu.frag
 
 # The up-to-date test only compares bytes when the installed compiler is the one recorded here.
 "$compiler" --version | head -n 1 > "$out/COMPILER"

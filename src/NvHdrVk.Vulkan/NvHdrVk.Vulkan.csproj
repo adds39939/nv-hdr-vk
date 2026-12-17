@@ -7,10 +7,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Vortice.Vulkan" />
-  </ItemGroup>
-
-  <ItemGroup>
+    <!-- The dispatch tables and the loader's structures, and with them Vortice.Vulkan's types. -->
+    <ProjectReference Include="..\..\external\nv-vk-common\src\NvVkCommon.Vulkan\NvVkCommon.Vulkan.csproj" />
     <ProjectReference Include="..\NvHdrVk.Core\NvHdrVk.Core.csproj" />
   </ItemGroup>
 

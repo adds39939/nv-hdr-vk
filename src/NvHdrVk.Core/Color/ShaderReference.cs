@@ -1,4 +1,5 @@
 using NvHdrVk.Core.Settings;
+using NvVkCommon.Core.Color;
 
 namespace NvHdrVk.Core.Color;
 
@@ -23,9 +24,9 @@ public static class ShaderReference
     /// <summary>Encoded SDR red, green and blue (0 to 1) to BT.2020 luminance per channel in nits.</summary>
     public static void ToNits(double red, double green, double blue, in ShaderTransferParameters parameters, out double redNits, out double greenNits, out double blueNits)
     {
-        var r = TransferFunctions.Decode(parameters.Transfer, red);
-        var g = TransferFunctions.Decode(parameters.Transfer, green);
-        var b = TransferFunctions.Decode(parameters.Transfer, blue);
+        var r = SdrCurve.Decode(parameters.Transfer, red);
+        var g = SdrCurve.Decode(parameters.Transfer, green);
+        var b = SdrCurve.Decode(parameters.Transfer, blue);
 
         var scale = parameters.PaperWhiteNits;
         ColorMatrices.Bt709ToBt2020.Transform(r, g, b, out var r2020, out var g2020, out var b2020);

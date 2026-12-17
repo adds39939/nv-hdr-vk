@@ -1,5 +1,6 @@
 using NvHdrVk.Core.Color;
 using NvHdrVk.Core.Settings;
+using NvVkCommon.Vulkan.Dispatch;
 using Vortice.Vulkan;
 
 namespace NvHdrVk.Vulkan.Tests.Support;

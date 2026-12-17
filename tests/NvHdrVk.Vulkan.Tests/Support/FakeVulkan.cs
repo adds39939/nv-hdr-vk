@@ -1,5 +1,5 @@
 using System.Runtime.InteropServices;
-using NvHdrVk.Vulkan.Dispatch;
+using NvVkCommon.Vulkan.Dispatch;
 using Vortice.Vulkan;
 
 namespace NvHdrVk.Vulkan.Tests.Support;
@@ -126,7 +126,7 @@ internal static unsafe class FakeVulkan
     /// A device over the fake's functions. Its memory types: 0 is device-local and host-visible, 1 device-local only, 2
     /// host-visible and coherent only.
     /// </summary>
-    public static VulkanDevice NewDevice()
+    public static ChainDevice NewDevice()
     {
         var memory = default(VkPhysicalDeviceMemoryProperties);
         memory.memoryTypeCount = 3;
@@ -134,7 +134,7 @@ internal static unsafe class FakeVulkan
         memory.memoryTypes[1] = new VkMemoryType { propertyFlags = VkMemoryPropertyFlags.DeviceLocal };
         memory.memoryTypes[2] = new VkMemoryType { propertyFlags = VkMemoryPropertyFlags.HostVisible | VkMemoryPropertyFlags.HostCoherent };
         var device = new VkDevice(0xDE71CE);
-        return new VulkanDevice(device, new DeviceDispatch(device, new ProcAddr(&GetDeviceProcAddr, device.Handle)), memory);
+        return new ChainDevice(device, new DeviceDispatch(device, new ProcAddr(&GetDeviceProcAddr, device.Handle)), memory);
     }
 
     private static bool Fails(string call)

@@ -4,6 +4,7 @@ using NvHdrVk.Core.Settings;
 using NvHdrVk.Cuda;
 using NvHdrVk.Vfx.Interop;
 using NvHdrVk.Vfx.Tests.Support;
+using NvVkCommon.Core.Color;
 
 namespace NvHdrVk.Vfx.Tests;
 

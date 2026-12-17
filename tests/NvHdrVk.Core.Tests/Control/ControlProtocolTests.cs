@@ -1,6 +1,7 @@
 using System.Text;
 using NvHdrVk.Core.Control;
 using NvHdrVk.Core.Settings;
+using NvVkCommon.Core.Control;
 
 namespace NvHdrVk.Core.Tests.Control;
 

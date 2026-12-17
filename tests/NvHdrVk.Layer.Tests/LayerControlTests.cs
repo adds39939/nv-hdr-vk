@@ -3,11 +3,12 @@ using NvHdrVk.Core.Conversion;
 using NvHdrVk.Core.Settings;
 using NvHdrVk.Overlay;
 using NvHdrVk.Tests.Shared;
-using NvHdrVk.Vulkan.Interop;
 using NvHdrVk.Vulkan.Tests.Support;
 using NvVkCommon.Core.Color;
 using NvVkCommon.Core.Settings;
 using NvVkCommon.Input;
+using NvVkCommon.Overlay;
+using NvVkCommon.Vulkan.Interop;
 using Vortice.Vulkan;
 
 namespace NvHdrVk.Layer.Tests;
@@ -35,7 +36,7 @@ public sealed unsafe partial class LayerControlTests : IDisposable
         // may be far apart, so no capture is given up as a game's that stops when it loses the keyboard, but in the
         // test of that.
         LayerControl.LookEveryNs = 0;
-        LayerControl.KeyboardTimeoutMs = int.MaxValue;
+        LayerMenu.Instance.KeyboardTimeoutMs = int.MaxValue;
         FakeChain.Reset();
         FakeVulkan.Reset();
         FakeChain.DeviceBelow = true;
@@ -55,8 +56,8 @@ public sealed unsafe partial class LayerControlTests : IDisposable
         // What a test changed while "the game ran" is taken back: the settings are the process's, and other tests read them.
         LayerControl.Live?.Unset(null);
         LayerControl.ForgetDisplay();
-        LayerMenu.Set(false);
-        if (LayerMenu.Model is { } menu)
+        LayerMenu.Instance.Set(false);
+        if (LayerMenu.Instance.Model is { } menu)
         {
             // The menu is the process's too: a pattern left showing would be the next test's.
             menu.Pattern = CalibrationPattern.None;
@@ -64,8 +65,8 @@ public sealed unsafe partial class LayerControlTests : IDisposable
 
         LayerControl.Detach(_keyboard);
         LayerControl.LookEveryNs = LayerControl.LookIntervalNs;
-        LayerControl.KeyboardTimeoutMs = LayerControl.DefaultKeyboardTimeoutMs;
-        LayerControl.KeyboardStaysWithGame = false;
+        LayerMenu.Instance.KeyboardTimeoutMs = GameMenu.DefaultKeyboardTimeoutMs;
+        LayerMenu.Instance.KeyboardStaysWithGame = false;
         _loader.Dispose();
         FakeChain.Reset();
         FakeVulkan.Reset();

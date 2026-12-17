@@ -1,5 +1,6 @@
 using NvHdrVk.Core.Conversion;
-using NvHdrVk.Vulkan.Interop;
+using NvVkCommon.Input;
+using NvVkCommon.Vulkan.Interop;
 using Vortice.Vulkan;
 
 namespace NvHdrVk.Layer.Tests;
@@ -198,9 +199,9 @@ public unsafe class SwapchainDecisionTests
         var xcb = loader.CreateXcbSurface(0x3333, 0x00C00007);
         Assert.Equal(2, FakeChain.SurfacesCreated);
         var first = instance.Surfaces.Find((nint)wayland)!;
-        Assert.Equal((SurfaceKind.Wayland, (nint)0x1111, (nint)0x2222), (first.Kind, first.Display, first.Window));
+        Assert.Equal((WindowSystem.Wayland, (nint)0x1111, (nint)0x2222), (first.WindowSystem, first.Display, first.Window));
         var second = instance.Surfaces.Find((nint)xcb)!;
-        Assert.Equal((SurfaceKind.Xcb, (nint)0x3333, (nint)0x00C00007), (second.Kind, second.Display, second.Window));
+        Assert.Equal((WindowSystem.Xcb, (nint)0x3333, (nint)0x00C00007), (second.WindowSystem, second.Display, second.Window));
 
         loader.DestroySurface(wayland);
         Assert.Null(instance.Surfaces.Find((nint)wayland));

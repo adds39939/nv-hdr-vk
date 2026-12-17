@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
-using NvHdrVk.Vulkan.Interop;
 using NvHdrVk.Vulkan.Tests.Support;
+using NvVkCommon.Vulkan.Interop;
 using Vortice.Vulkan;
 
 namespace NvHdrVk.Layer.Tests;

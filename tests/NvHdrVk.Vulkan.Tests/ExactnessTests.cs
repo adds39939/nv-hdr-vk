@@ -1,6 +1,7 @@
 using NvHdrVk.Core.Color;
 using NvHdrVk.Core.Settings;
 using NvHdrVk.Vulkan.Tests.Support;
+using NvVkCommon.Core.Color;
 
 namespace NvHdrVk.Vulkan.Tests;
 

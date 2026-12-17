@@ -2,7 +2,9 @@ using System.Runtime.InteropServices;
 using NvHdrVk.Core.Color;
 using NvHdrVk.Core.Conversion;
 using NvHdrVk.Core.Settings;
-using NvHdrVk.Vulkan.Dispatch;
+using NvVkCommon.Core.Color;
+using NvVkCommon.Vulkan;
+using NvVkCommon.Vulkan.Dispatch;
 using Vortice.Vulkan;
 
 namespace NvHdrVk.Vulkan;
@@ -112,7 +114,7 @@ public sealed unsafe class ShaderHdrConverter : IHdrConverter
     /// <summary><c>VK_SUBPASS_EXTERNAL</c>: whatever comes before or after the render pass.</summary>
     private const uint SubpassExternal = ~0u;
 
-    private readonly VulkanDevice _device;
+    private readonly ChainDevice _device;
     private readonly DeviceDispatch _d;
     private readonly int _width;
     private readonly int _height;
@@ -136,7 +138,7 @@ public sealed unsafe class ShaderHdrConverter : IHdrConverter
     private ShaderUniforms* _uniforms;
     private bool _disposed;
 
-    private ShaderHdrConverter(VulkanDevice device, int width, int height, int imageCount)
+    private ShaderHdrConverter(ChainDevice device, int width, int height, int imageCount)
     {
         _device = device;
         _d = device.Dispatch;
@@ -167,7 +169,7 @@ public sealed unsafe class ShaderHdrConverter : IHdrConverter
     /// </summary>
     /// <exception cref="ArgumentException">The target is not one this converter takes. Nothing has been created.</exception>
     /// <exception cref="VulkanException">A Vulkan call failed. Everything made up to it has been destroyed.</exception>
-    public static ShaderHdrConverter Create(VulkanDevice device, in ShaderConverterTarget target, in HdrSettings settings)
+    public static ShaderHdrConverter Create(ChainDevice device, in ShaderConverterTarget target, in HdrSettings settings)
     {
         ArgumentNullException.ThrowIfNull(device);
         Validate(target);

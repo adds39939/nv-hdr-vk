@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using NvHdrVk.Vulkan;
+using NvVkCommon.Vulkan.Dispatch;
 using Vortice.Vulkan;
 
 namespace NvHdrVk.TestHost;

@@ -5,8 +5,10 @@ using NvHdrVk.Core.Settings;
 using NvHdrVk.Core.Time;
 using NvHdrVk.Overlay;
 using NvHdrVk.Vulkan.Tests.Support;
+using NvVkCommon.Core.Control;
 using NvVkCommon.Core.Settings;
 using NvVkCommon.Input;
+using NvVkCommon.Overlay;
 using Vortice.Vulkan;
 
 namespace NvHdrVk.Layer.Tests;
@@ -35,9 +37,9 @@ public sealed unsafe partial class LayerControlTests
         var library = Path.Combine(AppContext.BaseDirectory, "runtimes", "linux-x64", "native", "cimgui.so");
         Assert.SkipUnless(OperatingSystem.IsLinux() && File.Exists(library), "Dear ImGui's library is not here");
         Environment.SetEnvironmentVariable(LayerMenu.LibraryVariable, library);
-        var opened = LayerMenu.Set(true);
-        Assert.SkipUnless(opened.Succeeded || LayerMenu.Problem is null, $"no menu here: {LayerMenu.Problem}");
-        LayerMenu.Set(false);
+        var opened = LayerMenu.Instance.Set(true);
+        Assert.SkipUnless(opened.Succeeded || LayerMenu.Instance.Problem is null, $"no menu here: {LayerMenu.Instance.Problem}");
+        LayerMenu.Instance.Set(false);
     }
 
     private void Tap(ulong swapchain, int key)
@@ -51,14 +53,14 @@ public sealed unsafe partial class LayerControlTests
     /// <summary>
     /// The menu is the process's, and so is the page it is on: a test starts on the page the test before it left.
     /// </summary>
-    private void TurnTo(ulong swapchain, MenuPage page)
+    private void TurnTo(ulong swapchain, string page)
     {
-        for (var i = 0; i < 4 && LayerMenu.Model!.Page != page; i++)
+        for (var i = 0; i < 4 && LayerMenu.Instance.Model!.Page.Name != page; i++)
         {
             Tap(swapchain, Tab);
         }
 
-        Assert.Equal(page, LayerMenu.Model!.Page);
+        Assert.Equal(page, LayerMenu.Instance.Model!.Page.Name);
     }
 
     private void OpenWithTheHotkey(ulong swapchain)
@@ -78,19 +80,19 @@ public sealed unsafe partial class LayerControlTests
         NeedMenu();
         var swapchain = Create();
         LayerControl.Attach(_keyboard);
-        var frames = LayerMenu.Frames;
-        var recorded = LayerMenu.Recorded;
+        var frames = LayerMenu.Instance.Frames;
+        var recorded = LayerMenu.Instance.Recorded;
         for (var i = 0u; i < 8; i++)
         {
             Present(swapchain, i % 3);
         }
 
-        Assert.False(LayerMenu.IsOpen);
-        Assert.Equal(frames, LayerMenu.Frames);
+        Assert.False(LayerMenu.Instance.IsOpen);
+        Assert.Equal(frames, LayerMenu.Instance.Frames);
         Assert.Equal(0, Device.Swapchains.Values()[0].Binding.Overlays);
 
         OpenWithTheHotkey(swapchain);
-        Assert.True(LayerMenu.IsOpen);
+        Assert.True(LayerMenu.Instance.IsOpen);
         for (var i = 0u; i < 8; i++)
         {
             Present(swapchain, i % 3);
@@ -98,18 +100,18 @@ public sealed unsafe partial class LayerControlTests
 
         // A frame of the menu with every present from the one that heard the key, and all but the toolkit's first
         // (which lays the window out and draws nothing but its letters' texture) in the present's own submission.
-        Assert.Equal(frames + 10, LayerMenu.Frames);
-        Assert.Equal(recorded + 10, LayerMenu.Recorded);
+        Assert.Equal(frames + 10, LayerMenu.Instance.Frames);
+        Assert.Equal(recorded + 10, LayerMenu.Instance.Recorded);
         Assert.Equal(10, Device.Swapchains.Values()[0].Binding.Overlays);
 
         OpenWithTheHotkey(swapchain);
-        Assert.False(LayerMenu.IsOpen);
+        Assert.False(LayerMenu.Instance.IsOpen);
         for (var i = 0u; i < 8; i++)
         {
             Present(swapchain, i % 3);
         }
 
-        Assert.Equal(frames + 10, LayerMenu.Frames);
+        Assert.Equal(frames + 10, LayerMenu.Instance.Frames);
         Assert.Equal(10, Device.Swapchains.Values()[0].Binding.Overlays);
         Assert.Empty(FakeVulkan.Errors);
     }
@@ -123,7 +125,7 @@ public sealed unsafe partial class LayerControlTests
         OpenWithTheHotkey(swapchain);
         Present(swapchain, 2);
         Assert.True(InForce.Enabled);
-        TurnTo(swapchain, MenuPage.Picture);
+        TurnTo(swapchain, "Picture");
 
         // The highlight is on the first control, HDR itself: Space switches it, in the present that heard the key.
         _keyboard.Key(Space, true);
@@ -139,23 +141,23 @@ public sealed unsafe partial class LayerControlTests
         Tap(swapchain, Down);
         Tap(swapchain, Right);
         Assert.NotEqual(peak, InForce.PeakNits);
-        Assert.Equal(InForce, LayerMenu.Model!.Hdr);
+        Assert.Equal(InForce, LayerMenu.Instance.Model!.Hdr);
 
         // A change made another way while the menu is open is what the menu shows from the next frame.
         Assert.True(LayerControl.Live!.Set("hdr.peakNits", "1700").Succeeded);
         Present(swapchain, 2);
-        Assert.Equal(1700, LayerMenu.Model.Hdr.PeakNits);
+        Assert.Equal(1700, LayerMenu.Instance.Model.Hdr.PeakNits);
 
         // Tab turns the page; Escape closes the menu.
         Tap(swapchain, Tab);
-        Assert.Equal(MenuPage.Status, LayerMenu.Model.Page);
-        Assert.True(LayerMenu.Model.Status.Converting);
+        Assert.Equal("Status", LayerMenu.Instance.Model.Page.Name);
+        Assert.True(LayerMenu.Instance.Model.Status.Converting);
 
         // Three stand-in pictures of 1920 by 1080, four bytes a pixel; no table here, so SDR is shown inside HDR.
-        Assert.Equal(3L * 1920 * 1080 * 4, LayerMenu.Model.Status.GpuMemoryBytes);
-        Assert.Equal(1920, LayerMenu.Model.Status.Width);
+        Assert.Equal(3L * 1920 * 1080 * 4, LayerMenu.Instance.Model.Status.GpuMemoryBytes);
+        Assert.Equal(1920, LayerMenu.Instance.Model.Status.Width);
         Tap(swapchain, Escape);
-        Assert.False(LayerMenu.IsOpen);
+        Assert.False(LayerMenu.Instance.IsOpen);
         Assert.Empty(FakeVulkan.Errors);
     }
 
@@ -176,26 +178,26 @@ public sealed unsafe partial class LayerControlTests
         try
         {
             OpenWithTheHotkey(swapchain);
-            TurnTo(swapchain, MenuPage.Menu);
-            var model = LayerMenu.Model!;
-            Assert.Equal("Shift+F6", Encoding.UTF8.GetString(model.MenuKeyName.Text));
-            Assert.Equal("Shift+F7", Encoding.UTF8.GetString(model.ToggleKeyName.Text));
+            TurnTo(swapchain, "Menu");
+            var model = LayerMenu.Instance.Model!;
+            Assert.Equal("Shift+F6", Encoding.UTF8.GetString(model.KeyName(Hotkey.Menu).Text));
+            Assert.Equal("Shift+F7", Encoding.UTF8.GetString(model.KeyName(Hotkey.Toggle).Text));
 
             // From the first control (size, corner, paper white, opacity, display scale) down to the menu's key.
             Present(swapchain, 0);
             Down5(swapchain);
             Tap(swapchain, Space);
-            Assert.Equal(MenuSetting.MenuKey, model.Recording);
+            Assert.Equal(Hotkey.Menu, model.Recording);
 
             // Escape is heard as "no key", not by the menu, which stays open.
             Tap(swapchain, Escape);
             Assert.Null(model.Recording);
-            Assert.True(LayerMenu.IsOpen);
+            Assert.True(LayerMenu.Instance.IsOpen);
 
             // Held for a while, Escape is not the menu's once the listening has stopped: the highlight is where it was,
             // so Space listens again.
             Tap(swapchain, Space);
-            Assert.Equal(MenuSetting.MenuKey, model.Recording);
+            Assert.Equal(Hotkey.Menu, model.Recording);
             _keyboard.Key(Escape, true);
             for (var i = 0u; i < 4; i++)
             {
@@ -205,9 +207,9 @@ public sealed unsafe partial class LayerControlTests
             _keyboard.Key(Escape, false);
             Present(swapchain, 1);
             Assert.Null(model.Recording);
-            Assert.True(LayerMenu.IsOpen);
+            Assert.True(LayerMenu.Instance.IsOpen);
             Tap(swapchain, Space);
-            Assert.Equal(MenuSetting.MenuKey, model.Recording);
+            Assert.Equal(Hotkey.Menu, model.Recording);
 
             // Nor is Enter, held, refused once: it does not press the control again.
             _keyboard.Key(Enter, true);
@@ -235,10 +237,10 @@ public sealed unsafe partial class LayerControlTests
             _keyboard.Key(LeftControl, false);
             Present(swapchain, 2);
             Assert.Null(model.Recording);
-            Assert.True(LayerMenu.IsOpen);
+            Assert.True(LayerMenu.Instance.IsOpen);
             Assert.Equal(new KeyChord(KeyModifiers.Control, F8), LayerRuntime.Settings.Current.Value.MenuKey);
             Assert.Equal($"the menu key is Ctrl+F8 now: saved to {path}", Encoding.UTF8.GetString(model.Message.Text));
-            Assert.Equal("Ctrl+F8", Encoding.UTF8.GetString(model.MenuKeyName.Text));
+            Assert.Equal("Ctrl+F8", Encoding.UTF8.GetString(model.KeyName(Hotkey.Menu).Text));
             Assert.Equal("Ctrl+F8", SettingsSerializer.Deserialize(File.ReadAllText(path)).Hotkeys.Menu);
 
             // The old key does nothing now; the new one closes the menu and opens it again.
@@ -246,24 +248,24 @@ public sealed unsafe partial class LayerControlTests
             Tap(swapchain, F6);
             _keyboard.Key(LeftShift, false);
             Present(swapchain, 0);
-            Assert.True(LayerMenu.IsOpen);
+            Assert.True(LayerMenu.Instance.IsOpen);
             _keyboard.Key(LeftControl, true);
             Tap(swapchain, F8);
-            Assert.False(LayerMenu.IsOpen);
+            Assert.False(LayerMenu.Instance.IsOpen);
             Tap(swapchain, F8);
-            Assert.True(LayerMenu.IsOpen);
+            Assert.True(LayerMenu.Instance.IsOpen);
             _keyboard.Key(LeftControl, false);
             Present(swapchain, 0);
 
             // The default keys again, from the button below the two keys. Opened again, the highlight is on the first control.
-            TurnTo(swapchain, MenuPage.Menu);
+            TurnTo(swapchain, "Menu");
             Present(swapchain, 1);
             Down5(swapchain);
             Tap(swapchain, Down);
             Tap(swapchain, Down);
             Tap(swapchain, Space);
             Assert.Equal(new KeyChord(KeyModifiers.Shift, F6), LayerRuntime.Settings.Current.Value.MenuKey);
-            Assert.Equal("Shift+F6", Encoding.UTF8.GetString(model.MenuKeyName.Text));
+            Assert.Equal("Shift+F6", Encoding.UTF8.GetString(model.KeyName(Hotkey.Menu).Text));
             Assert.Null(SettingsSerializer.Deserialize(File.ReadAllText(path)).Hotkeys.Menu);
             Assert.Empty(FakeVulkan.Errors);
         }
@@ -293,8 +295,8 @@ public sealed unsafe partial class LayerControlTests
         try
         {
             OpenWithTheHotkey(swapchain);
-            TurnTo(swapchain, MenuPage.Picture);
-            var model = LayerMenu.Model!;
+            TurnTo(swapchain, "Picture");
+            var model = LayerMenu.Instance.Model!;
 
             // Nothing changed: nothing to write, which is said, and the button does not claim it saved.
             Present(swapchain, 0);
@@ -321,14 +323,14 @@ public sealed unsafe partial class LayerControlTests
             Assert.True(model.Message.IsEmpty);
 
             // For a moment: then the button says what it does again.
-            for (var i = 0u; model.Saved != MenuRequests.None && MonotonicClock.NowNs - saved < LayerMenu.SavedNs + 5_000_000_000; i++)
+            for (var i = 0u; model.Saved != MenuRequests.None && MonotonicClock.NowNs - saved < GameMenu.SavedNs + 5_000_000_000; i++)
             {
                 Present(swapchain, i % 3);
                 Thread.Sleep(50);
             }
 
             Assert.Equal(MenuRequests.None, model.Saved);
-            Assert.InRange(MonotonicClock.NowNs - saved, LayerMenu.SavedNs, LayerMenu.SavedNs + 5_000_000_000);
+            Assert.InRange(MonotonicClock.NowNs - saved, GameMenu.SavedNs, GameMenu.SavedNs + 5_000_000_000);
             Assert.True(model.Message.IsEmpty);
             Assert.Empty(FakeVulkan.Errors);
         }
@@ -362,15 +364,15 @@ public sealed unsafe partial class LayerControlTests
         var swapchain = Create();
         LayerControl.Attach(_keyboard);
         OpenWithTheHotkey(swapchain);
-        TurnTo(swapchain, MenuPage.Menu);
+        TurnTo(swapchain, "Menu");
         Present(swapchain, 0);
         Down5(swapchain);
         Tap(swapchain, Space);
-        Assert.Equal(MenuSetting.MenuKey, LayerMenu.Model!.Recording);
+        Assert.Equal(Hotkey.Menu, LayerMenu.Instance.Model!.Recording);
 
-        Thread.Sleep(TimeSpan.FromTicks(LayerMenu.ListenLapseNs / 100).Add(TimeSpan.FromMilliseconds(100)));
+        Thread.Sleep(TimeSpan.FromTicks(GameMenu.ListenLapseNs / 100).Add(TimeSpan.FromMilliseconds(100)));
         OpenWithTheHotkey(swapchain);
-        Assert.False(LayerMenu.IsOpen);
+        Assert.False(LayerMenu.Instance.IsOpen);
         Assert.Equal(new KeyChord(KeyModifiers.Shift, F6), LayerRuntime.Settings.Current.Value.MenuKey);
     }
 
@@ -394,9 +396,9 @@ public sealed unsafe partial class LayerControlTests
             Present(swapchain, i % 3);
         }
 
-        var allocated = LayerMenu.AllocatedBytes;
+        var allocated = LayerMenu.Instance.AllocatedBytes;
         var control = LayerControl.AllocatedBytes;
-        var frames = LayerMenu.Frames;
+        var frames = LayerMenu.Instance.Frames;
         for (var i = 0u; i < 3000; i++)
         {
             // Keys held and let go, the highlight walking: frames in which something happens, and nothing changes.
@@ -408,8 +410,8 @@ public sealed unsafe partial class LayerControlTests
             Present(swapchain, i % 3);
         }
 
-        Assert.Equal(frames + 3000, LayerMenu.Frames);
-        Assert.Equal(allocated, LayerMenu.AllocatedBytes);
+        Assert.Equal(frames + 3000, LayerMenu.Instance.Frames);
+        Assert.Equal(allocated, LayerMenu.Instance.AllocatedBytes);
         Assert.Equal(control, LayerControl.AllocatedBytes);
     }
 
@@ -425,12 +427,12 @@ public sealed unsafe partial class LayerControlTests
         var opened = Ask(swapchain, socket, "menu open");
         Assert.True(opened.Succeeded, opened.Text);
         Assert.Equal("open", opened.Text);
-        Assert.True(LayerMenu.IsOpen);
+        Assert.True(LayerMenu.Instance.IsOpen);
         Assert.Contains("menu=open", Ask(swapchain, socket, "status").Lines);
         Assert.Equal("open", Ask(swapchain, socket, "menu open").Text);
 
         Assert.Equal("closed", Ask(swapchain, socket, "menu").Text);
-        Assert.False(LayerMenu.IsOpen);
+        Assert.False(LayerMenu.Instance.IsOpen);
         Assert.Equal("open", Ask(swapchain, socket, "menu").Text);
         Assert.Equal("closed", Ask(swapchain, socket, "menu close").Text);
         Assert.Contains("menu=closed", Ask(swapchain, socket, "status").Lines);
@@ -449,7 +451,7 @@ public sealed unsafe partial class LayerControlTests
         LayerControl.Attach(_keyboard);
         OpenWithTheHotkey(first);
         Present(first, 2);
-        var recorded = LayerMenu.Recorded;
+        var recorded = LayerMenu.Instance.Recorded;
         Assert.True(recorded >= 2);
 
         // A window resized: the new swapchain is made while the old one is there, and the old one is destroyed.
@@ -461,13 +463,13 @@ public sealed unsafe partial class LayerControlTests
             Present(second, i % 3);
         }
 
-        Assert.True(LayerMenu.IsOpen);
-        Assert.Equal(recorded + 6, LayerMenu.Recorded);
+        Assert.True(LayerMenu.Instance.IsOpen);
+        Assert.Equal(recorded + 6, LayerMenu.Instance.Recorded);
         Assert.Equal(6, Assert.Single(Device.Swapchains.Values()).Binding.Overlays);
 
         // The device goes with the menu open: what drew it goes too, and nothing is left to draw with.
         _loader.DestroyDevice();
-        Assert.True(LayerMenu.IsOpen);
+        Assert.True(LayerMenu.Instance.IsOpen);
         Assert.Empty(FakeVulkan.Errors);
     }
 
@@ -479,7 +481,7 @@ public sealed unsafe partial class LayerControlTests
         var second = Create();
         LayerControl.Attach(_keyboard);
         OpenWithTheHotkey(first);
-        var frames = LayerMenu.Frames;
+        var frames = LayerMenu.Instance.Frames;
         for (var i = 0u; i < 6; i++)
         {
             Present(first, i % 3);
@@ -487,18 +489,18 @@ public sealed unsafe partial class LayerControlTests
         }
 
         // One menu, in one window: the other's presents go without it.
-        Assert.Equal(frames + 6, LayerMenu.Frames);
+        Assert.Equal(frames + 6, LayerMenu.Instance.Frames);
         var swapchains = Device.Swapchains.Values();
         Assert.Equal(1, swapchains.Count(s => s.Binding.Overlays == 0));
 
         // The first is presented no more (minimised, or replaced and kept): after a moment the menu is the second's.
-        Thread.Sleep((int)(LayerMenu.MoveAfterNs / 1_000_000) + 50);
+        Thread.Sleep((int)(GameMenu.MoveAfterNs / 1_000_000) + 50);
         for (var i = 0u; i < 6; i++)
         {
             Present(second, i % 3);
         }
 
-        Assert.Equal(frames + 12, LayerMenu.Frames);
+        Assert.Equal(frames + 12, LayerMenu.Instance.Frames);
         Assert.All(swapchains, s => Assert.True(s.Binding.Overlays > 0));
         Assert.Empty(FakeVulkan.Errors);
     }
@@ -526,8 +528,8 @@ public sealed unsafe partial class LayerControlTests
         Assert.Null(plain.Drawing);
 
         OpenWithTheHotkey(own);
-        Assert.True(LayerMenu.IsOpen);
-        var frames = LayerMenu.Frames;
+        Assert.True(LayerMenu.Instance.IsOpen);
+        var frames = LayerMenu.Instance.Frames;
         for (var i = 0u; i < 6; i++)
         {
             image = i % 3;
@@ -541,12 +543,12 @@ public sealed unsafe partial class LayerControlTests
             Assert.NotEqual(games.Handle, waits[0]);
         }
 
-        Assert.Equal(frames + 6, LayerMenu.Frames);
+        Assert.Equal(frames + 6, LayerMenu.Instance.Frames);
         Assert.NotNull(plain.Drawing);
         Assert.Equal(8, plain.Drawing.Overlays);
 
         // It says what the swapchain is and why it is left alone, and that nothing converts it.
-        var model = LayerMenu.Model!;
+        var model = LayerMenu.Instance.Model!;
         Assert.False(model.Status.Converting);
         Assert.Equal((0L, 0L, 0L), (model.Status.PresentMedianNs, model.Status.PresentHighNs, model.Status.GpuMemoryBytes));
         Assert.Equal((1920, 1080), (model.Status.Width, model.Status.Height));
@@ -557,13 +559,13 @@ public sealed unsafe partial class LayerControlTests
 
         // The keys work it as anywhere: what is changed is in force for when a swapchain is converted again.
         Assert.True(InForce.Enabled);
-        TurnTo(own, MenuPage.Picture);
+        TurnTo(own, "Picture");
         Tap(own, Space);
         Assert.False(InForce.Enabled);
 
         // Closed, the present is the game's own again.
         Tap(own, Escape);
-        Assert.False(LayerMenu.IsOpen);
+        Assert.False(LayerMenu.Instance.IsOpen);
         image = 0;
         games = FakeVulkan.NewSignalledSemaphore();
         Assert.Equal(FakeChain.PresentResult, _loader.Present(Queue, &present));
@@ -590,14 +592,14 @@ public sealed unsafe partial class LayerControlTests
         ];
         var own = Create(VkFormat.R16G16B16A16Sfloat, VkColorSpaceKHR.ExtendedSrgbLinearEXT);
         var socket = LayerControl.SocketPath!;
-        var frames = LayerMenu.Frames;
+        var frames = LayerMenu.Instance.Frames;
         Assert.Equal("open", Ask(own, socket, "menu open").Text);
         for (var i = 0u; i < 6; i++)
         {
             Present(own, i % 3);
         }
 
-        Assert.Equal(frames, LayerMenu.Frames);
+        Assert.Equal(frames, LayerMenu.Instance.Frames);
         Assert.Null(Assert.Single(Device.Plain.Values()).Drawing);
         var status = Ask(own, socket, "status");
         Assert.Contains("menu=open", status.Lines);
@@ -606,7 +608,7 @@ public sealed unsafe partial class LayerControlTests
 
     private static long MenuFailures()
     {
-        var summary = LayerMenu.Summary() ?? string.Empty;
+        var summary = LayerMenu.Instance.Summary() ?? string.Empty;
         var at = summary.IndexOf("menu_failures=", StringComparison.Ordinal);
         Assert.True(at >= 0, summary);
         var digits = summary[(at + "menu_failures=".Length)..];
@@ -661,14 +663,14 @@ public sealed unsafe partial class LayerControlTests
         Present(first, 0);
         Present(second, 0);
         var failures = MenuFailures();
-        var frames = LayerMenu.Frames;
+        var frames = LayerMenu.Instance.Frames;
         for (var i = 0u; i < 60; i++)
         {
             Present(i % 2 == 0 ? first : second, i % 3);
         }
 
         Assert.Equal(failures, MenuFailures());
-        Assert.Equal(frames, LayerMenu.Frames);
+        Assert.Equal(frames, LayerMenu.Instance.Frames);
         Assert.All(Device.Plain.Values(), plain => Assert.StartsWith("it cannot be drawn on swapchain d", plain.NoMenu, StringComparison.Ordinal));
         Assert.Contains(Ask(first, socket, "status").Lines, l => l.StartsWith("menu_problem=it cannot be drawn on swapchain d", StringComparison.Ordinal));
 
@@ -683,7 +685,7 @@ public sealed unsafe partial class LayerControlTests
         var third = Create();
         Present(third, 0);
         Present(third, 1);
-        Assert.True(LayerMenu.Frames > frames);
+        Assert.True(LayerMenu.Instance.Frames > frames);
         Assert.DoesNotContain(Ask(third, socket, "status").Lines, l => l.StartsWith("menu_problem=", StringComparison.Ordinal));
         Assert.Empty(FakeVulkan.Errors);
     }
@@ -701,14 +703,14 @@ public sealed unsafe partial class LayerControlTests
         var own = CreateAsAsked(VkFormat.A2B10G10R10UnormPack32, VkColorSpaceKHR.Hdr10St2084EXT, DeferredMemory);
         var plain = Assert.Single(Device.Plain.Values());
         var socket = LayerControl.SocketPath!;
-        var frames = LayerMenu.Frames;
+        var frames = LayerMenu.Instance.Frames;
         Assert.Equal("open", Ask(own, socket, "menu open").Text);
         for (var i = 0u; i < 6; i++)
         {
             Present(own, i % 3);
         }
 
-        Assert.Equal(frames, LayerMenu.Frames);
+        Assert.Equal(frames, LayerMenu.Instance.Frames);
         Assert.Null(plain.Drawing);
         Assert.Contains(Ask(own, socket, "status").Lines, l => l.StartsWith("menu_problem=", StringComparison.Ordinal) && l.Contains("given their memory only as they are acquired", StringComparison.Ordinal));
         Assert.Empty(FakeVulkan.Errors);
@@ -726,13 +728,13 @@ public sealed unsafe partial class LayerControlTests
         Assert.Equal(MenuEncoding.SrgbEncoded, PlainSwapchain.EncodingOf(VkFormat.A2R10G10B10UnormPack32, VkColorSpaceKHR.SrgbNonLinear));
         LayerControl.Attach(_keyboard);
         OpenWithTheHotkey(own);
-        var frames = LayerMenu.Frames;
+        var frames = LayerMenu.Instance.Frames;
         for (var i = 0u; i < 3; i++)
         {
             Present(own, i);
         }
 
-        Assert.Equal(frames + 3, LayerMenu.Frames);
+        Assert.Equal(frames + 3, LayerMenu.Instance.Frames);
         Assert.True(plain.Drawing is { Overlays: >= 3 });
         Assert.Null(plain.NoMenu);
         Assert.Empty(FakeVulkan.Errors);
@@ -767,7 +769,7 @@ public sealed unsafe partial class LayerControlTests
             Assert.Equal([games.Handle], FakeChain.PresentsSeen[^1].Waits);
         }
 
-        Assert.True(LayerMenu.Set(true).Succeeded);
+        Assert.True(LayerMenu.Instance.Set(true).Succeeded);
         PresentOn(cannotDraw);
         var failures = MenuFailures();
         for (var i = 0; i < 20; i++)
@@ -780,7 +782,7 @@ public sealed unsafe partial class LayerControlTests
         Assert.EndsWith("the queue the game presents on cannot draw", plain.NoMenu, StringComparison.Ordinal);
         Assert.Equal(0, plain.Drawing?.Overlays ?? 0);
         var status = new List<string>();
-        LayerMenu.AddStatus(status);
+        LayerMenu.Instance.AddStatus(status);
         Assert.Contains("menu=open", status);
         Assert.Contains($"menu_problem={plain.NoMenu}", status);
         Assert.Empty(FakeVulkan.Errors);
@@ -800,7 +802,7 @@ public sealed unsafe partial class LayerControlTests
         {
             var own = Create(VkFormat.A2B10G10R10UnormPack32, VkColorSpaceKHR.Hdr10St2084EXT);
             var plain = Assert.Single(Device.Plain.Values());
-            Assert.True(LayerMenu.Set(true).Succeeded);
+            Assert.True(LayerMenu.Instance.Set(true).Succeeded);
             Present(own, 0);
             Present(own, 1);
             Assert.True(plain.Drawing is { Overlays: 2 });
@@ -826,7 +828,7 @@ public sealed unsafe partial class LayerControlTests
             }
 
             Assert.True(plain.NoMenu is not null || plain.Drawing!.Overlays >= 5, $"after {call} failed the menu was neither given up nor drawn");
-            LayerMenu.Set(false);
+            LayerMenu.Instance.Set(false);
             DestroySwapchain(own);
             Assert.Equal(0, Device.Plain.Count);
             Assert.Empty(FakeVulkan.Errors);
@@ -875,7 +877,7 @@ public sealed unsafe partial class LayerControlTests
         Assert.True(Device.MenuStats.Measured > 0);
 
         Tap(swapchain, Escape);
-        Assert.False(LayerMenu.IsOpen);
+        Assert.False(LayerMenu.Instance.IsOpen);
         measured = converted.Measured;
         withMenu = Device.MenuStats.Presents;
         for (var i = 0u; i < 5; i++)
@@ -906,14 +908,14 @@ public sealed unsafe partial class LayerControlTests
             Present(swapchain, 2);
 
             // The other window's keyboard has the pointer, at a place that in this window would be on the menu.
-            var pointed = LayerMenu.Pointed;
+            var pointed = LayerMenu.Instance.Pointed;
             other.Pointing = new PointerState { Inside = true, X = 60, Y = 60, Buttons = PointerButtons.Left };
             for (var i = 0u; i < 6; i++)
             {
                 Present(swapchain, i % 3);
             }
 
-            Assert.Equal(pointed, LayerMenu.Pointed);
+            Assert.Equal(pointed, LayerMenu.Instance.Pointed);
             Assert.True(InForce.Enabled);
 
             // It comes over this window: now it is the menu's.
@@ -924,7 +926,7 @@ public sealed unsafe partial class LayerControlTests
                 Present(swapchain, i);
             }
 
-            Assert.Equal(pointed + 3, LayerMenu.Pointed);
+            Assert.Equal(pointed + 3, LayerMenu.Instance.Pointed);
         }
         finally
         {
@@ -945,7 +947,7 @@ public sealed unsafe partial class LayerControlTests
         LayerControl.Attach(_keyboard);
         OpenWithTheHotkey(swapchain);
         Present(swapchain, 2);
-        TurnTo(swapchain, MenuPage.Picture);
+        TurnTo(swapchain, "Picture");
 
         // Where the first setting is, for a pointer told in units of so many pixels: the click that switches HDR off.
         int Find(int x, float scale)
@@ -1004,13 +1006,13 @@ public sealed unsafe partial class LayerControlTests
         }
 
         Assert.False(_keyboard.WatchPointer);
-        var pointed = LayerMenu.Pointed;
+        var pointed = LayerMenu.Instance.Pointed;
 
         OpenWithTheHotkey(swapchain);
         Present(swapchain, 2);
         Assert.True(_keyboard.WatchPointer);
-        Assert.True(LayerMenu.Pointed > pointed);
-        TurnTo(swapchain, MenuPage.Picture);
+        Assert.True(LayerMenu.Instance.Pointed > pointed);
+        TurnTo(swapchain, "Picture");
 
         // Down the menu at one place across it, a click at each step, until the first control that is a setting
         // takes one: HDR is switched off by it, in the settings in force.
@@ -1031,7 +1033,7 @@ public sealed unsafe partial class LayerControlTests
         }
 
         Assert.True(clicked > 0, "no click down the menu switched HDR off");
-        Assert.True(LayerMenu.IsOpen);
+        Assert.True(LayerMenu.Instance.IsOpen);
 
         // The same click again switches it back on.
         _keyboard.Pointing = new PointerState { Inside = true, X = 60, Y = clicked, Buttons = PointerButtons.Left };
@@ -1042,14 +1044,14 @@ public sealed unsafe partial class LayerControlTests
 
         // Outside the picture, or not the game's at all, the pointer is nothing to the menu: a button held there
         // clicks nothing, and the keys go on working it.
-        pointed = LayerMenu.Pointed;
+        pointed = LayerMenu.Instance.Pointed;
         _keyboard.Pointing = new PointerState { Inside = true, X = 5000, Y = clicked, Buttons = PointerButtons.Left };
         Present(swapchain, 2);
         _keyboard.Pointing = new PointerState { Inside = false, X = 60, Y = clicked, Buttons = PointerButtons.Left };
         Present(swapchain, 0);
         _keyboard.Pointing = default;
         Present(swapchain, 1);
-        Assert.Equal(pointed, LayerMenu.Pointed);
+        Assert.Equal(pointed, LayerMenu.Instance.Pointed);
         Assert.True(InForce.Enabled);
 
         // The wheel is passed on while the pointer is over the picture, and a frame with the mouse in it allocates
@@ -1060,7 +1062,7 @@ public sealed unsafe partial class LayerControlTests
             Present(swapchain, i % 3);
         }
 
-        var allocated = LayerMenu.AllocatedBytes;
+        var allocated = LayerMenu.Instance.AllocatedBytes;
         var control = LayerControl.AllocatedBytes;
         for (var i = 0u; i < 300; i++)
         {
@@ -1069,12 +1071,12 @@ public sealed unsafe partial class LayerControlTests
             Present(swapchain, i % 3);
         }
 
-        Assert.Equal(allocated, LayerMenu.AllocatedBytes);
+        Assert.Equal(allocated, LayerMenu.Instance.AllocatedBytes);
         Assert.Equal(control, LayerControl.AllocatedBytes);
 
         // Closed: the pointer is let go of at the next look at the keyboard.
         Tap(swapchain, Escape);
-        Assert.False(LayerMenu.IsOpen);
+        Assert.False(LayerMenu.Instance.IsOpen);
         Present(swapchain, 2);
         Assert.False(_keyboard.WatchPointer);
         Assert.Empty(FakeVulkan.Errors);
@@ -1092,11 +1094,11 @@ public sealed unsafe partial class LayerControlTests
         LayerControl.Attach(_keyboard);
         void Cycle(uint from)
         {
-            Assert.True(LayerMenu.Set(true).Succeeded);
+            Assert.True(LayerMenu.Instance.Set(true).Succeeded);
             Present(swapchain, from % 3);
             Present(swapchain, (from + 1) % 3);
             Present(swapchain, (from + 2) % 3);
-            Assert.True(LayerMenu.Set(false).Succeeded);
+            Assert.True(LayerMenu.Instance.Set(false).Succeeded);
             Present(swapchain, from % 3);
         }
 
@@ -1110,10 +1112,10 @@ public sealed unsafe partial class LayerControlTests
         static string[] Layers() => [.. FakeVulkan.Live.Where(kind => kind != "semaphore")];
         var semaphores = FakeVulkan.Live.Count(kind => kind == "semaphore");
         var live = Layers();
-        var frames = LayerMenu.Frames;
+        var frames = LayerMenu.Instance.Frames;
         static string Failures()
         {
-            var summary = LayerMenu.Summary() ?? string.Empty;
+            var summary = LayerMenu.Instance.Summary() ?? string.Empty;
             return summary[summary.IndexOf("menu_failures=", StringComparison.Ordinal)..];
         }
 
@@ -1123,7 +1125,7 @@ public sealed unsafe partial class LayerControlTests
             Cycle(i);
         }
 
-        Assert.Equal(frames + 3000, LayerMenu.Frames);
+        Assert.Equal(frames + 3000, LayerMenu.Instance.Frames);
 
         // Nothing but buffers may differ, and of those only this: each of the three pictures has its triangles'
         // two and, from the first time the toolkit's texture changes in a frame drawn over it, one the texture's
@@ -1136,7 +1138,7 @@ public sealed unsafe partial class LayerControlTests
         Assert.Equal(semaphores + 4000, FakeVulkan.Live.Count(kind => kind == "semaphore"));
         Assert.StartsWith("menu_failures=", failures, StringComparison.Ordinal);
         Assert.Equal(failures, Failures());
-        Assert.False(LayerMenu.IsOpen);
+        Assert.False(LayerMenu.Instance.IsOpen);
         Assert.Empty(FakeVulkan.Errors);
     }
 }

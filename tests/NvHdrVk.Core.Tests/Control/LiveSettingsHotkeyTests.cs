@@ -2,6 +2,7 @@ using NvHdrVk.Core.Control;
 using NvHdrVk.Core.Settings;
 using NvHdrVk.Core.Tests.Cli;
 using NvHdrVk.Core.Threading;
+using NvVkCommon.Core.Control;
 using NvVkCommon.Core.Settings;
 
 namespace NvHdrVk.Core.Tests.Control;

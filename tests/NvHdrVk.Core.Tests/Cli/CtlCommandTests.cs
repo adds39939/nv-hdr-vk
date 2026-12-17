@@ -2,6 +2,7 @@ using System.Diagnostics;
 using NvHdrVk.Core.Control;
 using NvHdrVk.Core.Settings;
 using NvHdrVk.Core.Tests.Control;
+using NvVkCommon.Core.Control;
 
 namespace NvHdrVk.Core.Tests.Cli;
 

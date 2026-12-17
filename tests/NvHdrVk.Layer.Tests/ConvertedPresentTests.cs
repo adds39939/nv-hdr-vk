@@ -1,8 +1,8 @@
 using NvHdrVk.Core.Conversion;
 using NvHdrVk.Tests.Shared;
 using NvHdrVk.Vulkan;
-using NvHdrVk.Vulkan.Interop;
 using NvHdrVk.Vulkan.Tests.Support;
+using NvVkCommon.Vulkan.Interop;
 using Vortice.Vulkan;
 
 namespace NvHdrVk.Layer.Tests;

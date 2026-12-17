@@ -1,6 +1,7 @@
 using NvHdrVk.Core.Color;
 using NvHdrVk.Core.Settings;
 using NvHdrVk.Core.TrueHdr;
+using NvVkCommon.Core.Color;
 
 namespace NvHdrVk.Core.Tests.TrueHdr;
 

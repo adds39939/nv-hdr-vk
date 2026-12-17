@@ -6,6 +6,7 @@ using NvHdrVk.Core.Statistics;
 using NvHdrVk.Core.Telemetry;
 using NvHdrVk.Core.Threading;
 using NvHdrVk.Core.Time;
+using NvVkCommon.Core.Color;
 
 namespace NvHdrVk.Core.Tests;
 

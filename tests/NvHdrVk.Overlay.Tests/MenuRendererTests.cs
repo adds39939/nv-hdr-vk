@@ -4,6 +4,9 @@ using NvHdrVk.Core.Color;
 using NvHdrVk.Core.Settings;
 using NvHdrVk.Vulkan;
 using NvHdrVk.Vulkan.Tests.Support;
+using NvVkCommon.Core.Color;
+using NvVkCommon.Overlay;
+using NvVkCommon.Vulkan.Dispatch;
 using Vortice.Vulkan;
 
 namespace NvHdrVk.Overlay.Tests;
@@ -159,12 +162,12 @@ public sealed unsafe class MenuRendererTests(GpuFixture fixture) : GpuTest(fixtu
         var pixels = Draw(renderer, picture, painter.Frame(Width, Height, list =>
         {
             list.AddRectFilled(new Vector2(0, 0), new Vector2(8, 16), white);
-            ImGuiMenu.Luminance(list, 2000f);
+            MenuRenderer.Luminance(list, 2000f);
             list.AddRectFilled(new Vector2(8, 0), new Vector2(16, 16), white);
-            ImGuiMenu.Luminance(list, 43.5f);
+            MenuRenderer.Luminance(list, 43.5f);
             list.AddRectFilled(new Vector2(16, 0), new Vector2(24, 16), white);
             list.AddRectFilled(new Vector2(24, 0), new Vector2(32, 16), Painter.Colour(0, 0, 0));
-            ImGuiMenu.Luminance(list, 0f);
+            MenuRenderer.Luminance(list, 0f);
             list.AddRectFilled(new Vector2(32, 0), new Vector2(40, 16), white);
         }), 150f);
 
@@ -185,9 +188,9 @@ public sealed unsafe class MenuRendererTests(GpuFixture fixture) : GpuTest(fixtu
         using var renderer = MenuRenderer.Create(Rig.Device, Target(picture, MenuEncoding.SrgbEncoded));
         var pixels = Draw(renderer, picture, painter.Frame(Width, Height, list =>
         {
-            ImGuiMenu.Luminance(list, 2000f);
+            MenuRenderer.Luminance(list, 2000f);
             list.AddRectFilled(new Vector2(0, 0), new Vector2(8, 16), Painter.Colour(200, 100, 50));
-            ImGuiMenu.Luminance(list, 0f);
+            MenuRenderer.Luminance(list, 0f);
             list.AddRectFilled(new Vector2(8, 0), new Vector2(16, 16), Painter.Colour(200, 100, 50));
         }));
 
@@ -286,7 +289,7 @@ public sealed unsafe class MenuRendererTests(GpuFixture fixture) : GpuTest(fixtu
     public void The_menu_is_drawn_and_a_frame_of_it_allocates_nothing()
     {
         using var menu = MenuSupport.NewMenu();
-        var model = new MenuModel();
+        var model = new HdrMenu();
         var input = new MenuInput { Width = 640, Height = 360, Seconds = 1f / 60 };
         using var picture = NewPicture(VkFormat.R8G8B8A8Unorm, 0, 0, 0, 1, 640, 360);
         using var renderer = MenuRenderer.Create(Rig.Device, Target(picture, MenuEncoding.SrgbEncoded));
@@ -317,7 +320,7 @@ public sealed unsafe class MenuRendererTests(GpuFixture fixture) : GpuTest(fixtu
     public void A_renderer_that_goes_hands_the_textures_back_and_the_next_one_draws_the_same()
     {
         using var menu = MenuSupport.NewMenu();
-        var model = new MenuModel();
+        var model = new HdrMenu();
         var input = new MenuInput { Width = 640, Height = 360, Seconds = 1f / 60 };
         using var first = NewPicture(VkFormat.R8G8B8A8Unorm, 0.2f, 0.2f, 0.2f, 1, 640, 360);
         using var second = NewPicture(VkFormat.R8G8B8A8Unorm, 0.2f, 0.2f, 0.2f, 1, 640, 360);
@@ -346,7 +349,7 @@ public sealed unsafe class MenuRendererTests(GpuFixture fixture) : GpuTest(fixtu
     public void A_menu_that_grows_gets_its_bigger_letters_and_the_old_texture_goes_when_no_picture_draws_with_it()
     {
         using var menu = MenuSupport.NewMenu();
-        var model = new MenuModel();
+        var model = new HdrMenu();
 
         // Drawn for a 2160-line display, where the letters are biggest, and shown small: what is under test is the
         // texture, not where the pixels land.
@@ -380,7 +383,7 @@ public sealed unsafe class MenuRendererTests(GpuFixture fixture) : GpuTest(fixtu
             // more of them than it has room for.
             for (var scale = 0.5f; scale <= 3.01f; scale += 0.25f)
             {
-                model.Set(MenuSetting.MenuScale, scale);
+                model.MenuSettings.Scale.Set(scale);
                 Frames(4);
             }
 
@@ -410,7 +413,7 @@ public sealed unsafe class MenuRendererTests(GpuFixture fixture) : GpuTest(fixtu
     public void An_old_texture_does_not_wait_for_pictures_that_are_never_drawn()
     {
         using var menu = MenuSupport.NewMenu();
-        var model = new MenuModel();
+        var model = new HdrMenu();
         var input = new MenuInput { Width = 3840, Height = 2160, Seconds = 1f / 60 };
         var pictures = new DeviceImage[5];
         for (var i = 0; i < pictures.Length; i++)
@@ -448,7 +451,7 @@ public sealed unsafe class MenuRendererTests(GpuFixture fixture) : GpuTest(fixtu
             {
                 for (var scale = 0.5f; scale <= 3.01f; scale += 0.25f)
                 {
-                    model.Set(MenuSetting.MenuScale, round % 2 == 0 ? scale : 3.5f - scale);
+                    model.MenuSettings.Scale.Set(round % 2 == 0 ? scale : 3.5f - scale);
                     Frames(4);
                 }
             }
@@ -476,7 +479,7 @@ public sealed unsafe class MenuRendererTests(GpuFixture fixture) : GpuTest(fixtu
     public void Whatever_the_menu_does_the_renderer_draws_it()
     {
         using var menu = MenuSupport.NewMenu();
-        var model = new MenuModel();
+        var model = new HdrMenu();
         var input = new MenuInput { Width = 640, Height = 360, Seconds = 1f / 60 };
         DeviceImage[] pictures = [NewPicture(VkFormat.A2B10G10R10UnormPack32, 0.4f, 0.4f, 0.4f, 1, 640, 360), NewPicture(VkFormat.A2B10G10R10UnormPack32, 0.4f, 0.4f, 0.4f, 1, 640, 360), NewPicture(VkFormat.A2B10G10R10UnormPack32, 0.4f, 0.4f, 0.4f, 1, 640, 360)];
         try
@@ -485,7 +488,7 @@ public sealed unsafe class MenuRendererTests(GpuFixture fixture) : GpuTest(fixtu
             var random = new Random(7);
             (int Width, int Height)[] sizes = [(64, 36), (640, 360), (1920, 1080), (3840, 2160), (7680, 4320), (1, 1)];
             var keys = Enum.GetValues<MenuKeys>();
-            var settings = Enum.GetValues<MenuSetting>();
+            var controls = model.Pages.ToArray().SelectMany(p => p.Controls.ToArray()).Distinct().ToArray();
             var commands = Rig.NewCommandBuffer();
             var (drawn, most) = (0, 0);
             for (var frame = 0; frame < 3000; frame++)
@@ -497,8 +500,8 @@ public sealed unsafe class MenuRendererTests(GpuFixture fixture) : GpuTest(fixtu
 
                 if (random.Next(20) == 0)
                 {
-                    var control = MenuModel.ControlOf(settings[random.Next(settings.Length)]);
-                    model.Set(control.Setting, control.Minimum + ((float)random.NextDouble() * (control.Maximum - control.Minimum)));
+                    var control = controls[random.Next(controls.Length)];
+                    control.Set(control.Minimum + ((float)random.NextDouble() * (control.Maximum - control.Minimum)));
                 }
 
                 input.Held = random.Next(3) == 0 ? keys[random.Next(keys.Length)] : MenuKeys.None;
@@ -582,7 +585,6 @@ public sealed unsafe class MenuRendererTests(GpuFixture fixture) : GpuTest(fixtu
         ImDrawList list = default;
         ushort* indices = list.IdxBuffer.Data;
         Assert.True(indices == null);
-        Assert.Equal(24, sizeof(MenuConstants));
     }
 
     /// <summary>

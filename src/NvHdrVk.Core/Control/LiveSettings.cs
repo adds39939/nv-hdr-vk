@@ -1,5 +1,6 @@
 using NvHdrVk.Core.Settings;
 using NvHdrVk.Core.Threading;
+using NvVkCommon.Core.Control;
 using NvVkCommon.Core.Settings;
 
 namespace NvHdrVk.Core.Control;
@@ -18,7 +19,7 @@ namespace NvHdrVk.Core.Control;
 /// there may be no thread left to wait for.
 /// </para>
 /// </summary>
-public sealed class LiveSettings
+public sealed class LiveSettings : IMenuSettings
 {
     private readonly SnapshotPublisher<ResolvedSettings> _publisher;
     private readonly EnvironmentOverrides _environment;

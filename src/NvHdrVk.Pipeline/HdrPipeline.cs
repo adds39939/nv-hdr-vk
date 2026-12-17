@@ -1,6 +1,8 @@
 using NvHdrVk.Core.Conversion;
 using NvHdrVk.Core.Settings;
 using NvHdrVk.Vulkan;
+using NvVkCommon.Vulkan;
+using NvVkCommon.Vulkan.Dispatch;
 using Vortice.Vulkan;
 
 namespace NvHdrVk.Pipeline;
@@ -47,14 +49,14 @@ public readonly record struct SwapchainBindingInfo(
 /// </summary>
 public sealed class HdrPipeline
 {
-    public HdrPipeline(VulkanDevice device, HdrPipelineOptions options)
+    public HdrPipeline(ChainDevice device, HdrPipelineOptions options)
     {
         ArgumentNullException.ThrowIfNull(device);
         Device = device;
         Options = options;
     }
 
-    public VulkanDevice Device { get; }
+    public ChainDevice Device { get; }
 
     internal HdrPipelineOptions Options { get; }
 

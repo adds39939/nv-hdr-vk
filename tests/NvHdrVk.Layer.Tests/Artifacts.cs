@@ -63,11 +63,11 @@ internal static class Artifacts
     public static void NeedLayer()
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "the layer is a Linux library");
-        Need(Layer, "dotnet publish src/NvHdrVk.Layer -c Release -r linux-x64", "src/NvHdrVk.Layer", "src/NvHdrVk.Pipeline", "src/NvHdrVk.Vulkan", "external/nv-vk-common/src", "src/NvHdrVk.Core", "native/shaders");
+        Need(Layer, "dotnet publish src/NvHdrVk.Layer -c Release -r linux-x64", "src/NvHdrVk.Layer", "src/NvHdrVk.Pipeline", "src/NvHdrVk.Overlay", "src/NvHdrVk.Vulkan", "src/NvHdrVk.Core", "native/shaders", "external/nv-vk-common/src", "external/nv-vk-common/native/shaders");
     }
 
     public static void NeedTestHost() =>
-        Need(TestHost, "dotnet publish src/NvHdrVk.TestHost -c Release -r linux-x64", "src/NvHdrVk.TestHost", "src/NvHdrVk.Vulkan", "src/NvHdrVk.Core", "external/nv-vk-common/src/NvVkCommon.Core");
+        Need(TestHost, "dotnet publish src/NvHdrVk.TestHost -c Release -r linux-x64", "src/NvHdrVk.TestHost", "src/NvHdrVk.Vulkan", "src/NvHdrVk.Core", "external/nv-vk-common/src/NvVkCommon.Vulkan", "external/nv-vk-common/src/NvVkCommon.Core");
 
     public static void NeedHarness() => Need(Harness, "tools/layer-harness/build.sh", "tools/layer-harness");
 

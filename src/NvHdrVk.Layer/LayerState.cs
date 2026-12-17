@@ -2,47 +2,12 @@ using NvHdrVk.Core.Color;
 using NvHdrVk.Core.Conversion;
 using NvHdrVk.Pipeline;
 using NvHdrVk.Vulkan;
-using NvHdrVk.Vulkan.Dispatch;
 using NvVkCommon.Input;
+using NvVkCommon.Overlay;
+using NvVkCommon.Vulkan.Dispatch;
 using Vortice.Vulkan;
 
 namespace NvHdrVk.Layer;
-
-/// <summary>The window system a surface belongs to.</summary>
-internal enum SurfaceKind
-{
-    Unknown = 0,
-    Wayland,
-    Xcb,
-    Xlib,
-}
-
-/// <summary>
-/// What the layer knows of a surface from its creation: which window system, and the game's connection to it and
-/// window on it, which input is listened for on, and the window system named in the log.
-/// </summary>
-internal sealed class SurfaceState(SurfaceKind kind, nint display, nint window)
-{
-    public SurfaceKind Kind { get; } = kind;
-
-    /// <summary>The game's <c>wl_display*</c>, <c>xcb_connection_t*</c> or <c>Display*</c>.</summary>
-    public nint Display { get; } = display;
-
-    /// <summary>The <c>wl_surface*</c>, or the X11 window's id.</summary>
-    public nint Window { get; } = window;
-
-    /// <summary>
-    /// The keyboard of the game's window, for the hotkeys, once a swapchain on this surface has been converted and
-    /// when there is one to be had. <see cref="LayerControl"/> makes it and disposes of it.
-    /// </summary>
-    public GameKeyboard? Keyboard { get; set; }
-
-    /// <summary>What the menu's pointer has shown of this surface's size in its own units. The menu's, under its gate.</summary>
-    public SurfaceUnits Units;
-
-    /// <summary>A keyboard has been asked for once: a surface that has none is not asked again at every swapchain.</summary>
-    public bool KeyboardTried { get; set; }
-}
 
 /// <summary>What the layer keeps for one <c>VkInstance</c>: the chain below it and what its creation settled.</summary>
 internal sealed class InstanceState(VkInstance instance, ProcAddr next)
@@ -67,7 +32,7 @@ internal sealed class InstanceState(VkInstance instance, ProcAddr next)
     public bool HasColorSpaceExtension { get; init; }
 
     /// <summary>The surfaces created on this instance, by handle.</summary>
-    public HandleTable<SurfaceState> Surfaces { get; } = new();
+    public HandleTable<GameSurface> Surfaces { get; } = new();
 }
 
 /// <summary>One entry of the game's <c>VkDeviceCreateInfo.pQueueCreateInfos</c>.</summary>
@@ -77,7 +42,7 @@ internal readonly record struct QueueRequest(uint Family, uint Count, uint Flags
 /// What converting needs of a device and is made only when the first swapchain is to be converted: launchers and
 /// translation layers create devices only to look at them, and those cost nothing more than before.
 /// </summary>
-internal sealed unsafe class DeviceResources(VulkanDevice device, HdrPipeline pipeline, DeviceTables tables, nint[] queues, uint[] queueFamilies, VkQueueFlags[] familyFlags)
+internal sealed unsafe class DeviceResources(ChainDevice device, nint setLoaderData, HdrPipeline pipeline, DeviceTables tables, nint[] queues, uint[] queueFamilies, VkQueueFlags[] familyFlags)
 {
     /// <summary>The families of the game's queues that can draw: the ones a frame drawn over can be submitted on.</summary>
     public uint[] DrawFamilies { get; } = [.. queueFamilies.Distinct().Where(f => f < (uint)familyFlags.Length && (familyFlags[f] & VkQueueFlags.Graphics) != 0)];
@@ -85,7 +50,10 @@ internal sealed unsafe class DeviceResources(VulkanDevice device, HdrPipeline pi
     /// <summary>TrueHDR's tables for this device.</summary>
     public DeviceTables Tables { get; } = tables;
 
-    public VulkanDevice Device { get; } = device;
+    public ChainDevice Device { get; } = device;
+
+    /// <summary>The loader's <c>pfnSetDeviceLoaderData</c>; null where there is none.</summary>
+    public delegate* unmanaged<VkDevice, void*, VkResult> SetLoaderData { get; } = (delegate* unmanaged<VkDevice, void*, VkResult>)setLoaderData;
 
     public HdrPipeline Pipeline { get; } = pipeline;
 
@@ -207,7 +175,7 @@ internal sealed unsafe class DeviceState(VkDevice device, ProcAddr next)
 }
 
 /// <summary>A swapchain the layer converts: the real HDR10 one below, and the SDR images the game draws to instead.</summary>
-internal sealed class SwapchainState(VkSwapchainKHR swapchain, int number, DeviceImage[] proxies, SwapchainBinding binding) : MenuHost
+internal sealed class SwapchainState(VkSwapchainKHR swapchain, int number, DeviceImage[] proxies, SwapchainBinding binding) : KeptSwapchain
 {
     private readonly VkImage[] _images = Array.ConvertAll(proxies, static p => p.Image);
 
@@ -223,8 +191,8 @@ internal sealed class SwapchainState(VkSwapchainKHR swapchain, int number, Devic
     public override bool OverlaysFinished() => Binding.OverlaysFinished();
 
     /// <summary>The menu is drawn into the real images, after the conversion, in HDR10 as they are.</summary>
-    public override NvHdrVk.Overlay.MenuTarget CreateMenuTarget(DeviceState state) =>
-        new(Binding.Info.Width, Binding.Info.Height, Binding.Info.TargetFormat, Binding.Targets, Binding.Info.TargetLayout, NvHdrVk.Overlay.MenuEncoding.Hdr10);
+    public override MenuTarget CreateMenuTarget(DeviceState state) =>
+        new(Binding.Info.Width, Binding.Info.Height, Binding.Info.TargetFormat, Binding.Targets, Binding.Info.TargetLayout, MenuEncoding.Hdr10);
 
     /// <summary>The images the game was given, in the order of the real ones.</summary>
     public ReadOnlySpan<VkImage> Images => _images;

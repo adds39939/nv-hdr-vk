@@ -73,7 +73,6 @@ public class ShaderTests
         try
         {
             Assert.NotNull(Run("bash", Path.Combine(directory, "build.sh"), output));
-            // Every file there is, the menu's (which NvHdrVk.Overlay embeds) with the converter's.
             var checkedIn = Directory.GetFiles(Path.Combine(directory, "spirv"), "*.spv").Select(Path.GetFileName).Order().ToArray();
             Assert.Equal(checkedIn, Directory.GetFiles(output, "*.spv").Select(Path.GetFileName).Order());
             foreach (var name in checkedIn)

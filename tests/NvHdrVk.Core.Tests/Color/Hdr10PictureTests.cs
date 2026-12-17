@@ -1,4 +1,5 @@
 using NvHdrVk.Core.Color;
+using NvVkCommon.Core.Color;
 
 namespace NvHdrVk.Core.Tests.Color;
 

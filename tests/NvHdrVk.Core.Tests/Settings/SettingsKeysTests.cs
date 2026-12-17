@@ -1,5 +1,6 @@
 using System.Text.Json;
 using NvHdrVk.Core.Settings;
+using NvVkCommon.Core.Settings;
 
 namespace NvHdrVk.Core.Tests.Settings;
 

@@ -21,6 +21,7 @@
 #       rm -rf "$pkgname-$pkgver/external/nv-vk-common"
 #       mv "nv-vk-common-$_common" "$pkgname-$pkgver/external/nv-vk-common"
 #   }
+#   package(): DejaVu-LICENSE.txt from external/nv-vk-common/src/NvVkCommon.Overlay/Fonts in place of src/NvHdrVk.Overlay/Fonts
 #
 # and every release after it, _common brought up to date.
 pkgname=nv-hdr-vk

@@ -1,9 +1,10 @@
 using System.Text.Json.Serialization;
+using NvVkCommon.Core.Settings;
 
 namespace NvHdrVk.Core.Settings;
 
 /// <summary>The curve an SDR picture is decoded with.</summary>
-[JsonConverter(typeof(EnumNameConverter<SdrTransfer>))]
+[JsonConverter(typeof(EnumCamelNameConverter<SdrTransfer>))]
 public enum SdrTransfer
 {
     /// <summary>The piecewise IEC 61966-2-1 sRGB curve.</summary>
@@ -14,7 +15,7 @@ public enum SdrTransfer
 }
 
 /// <summary>Showing TrueHDR's picture beside the SDR one, to judge one against the other.</summary>
-[JsonConverter(typeof(EnumNameConverter<CompareMode>))]
+[JsonConverter(typeof(EnumCamelNameConverter<CompareMode>))]
 public enum CompareMode
 {
     Off = 0,
@@ -24,15 +25,4 @@ public enum CompareMode
 
     /// <summary>The whole picture twice, squeezed side by side.</summary>
     SideBySide = 2,
-}
-
-/// <summary>Where the menu sits on the picture.</summary>
-[JsonConverter(typeof(EnumNameConverter<OverlayPosition>))]
-public enum OverlayPosition
-{
-    TopLeft = 0,
-    TopRight = 1,
-    BottomLeft = 2,
-    BottomRight = 3,
-    Center = 4,
 }

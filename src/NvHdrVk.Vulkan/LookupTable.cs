@@ -1,4 +1,5 @@
-using NvHdrVk.Vulkan.Dispatch;
+using NvVkCommon.Vulkan;
+using NvVkCommon.Vulkan.Dispatch;
 using Vortice.Vulkan;
 
 namespace NvHdrVk.Vulkan;
@@ -37,7 +38,7 @@ public sealed unsafe class LookupTable : IDisposable
     /// <summary>What the texture is used for: ask the physical device whether a 3D image of <see cref="Format"/> can have these before <see cref="Create"/>.</summary>
     public const VkImageUsageFlags Usage = VkImageUsageFlags.Sampled | VkImageUsageFlags.TransferDst;
 
-    private readonly VulkanDevice _device;
+    private readonly ChainDevice _device;
     private readonly DeviceDispatch _d;
     private VkImage _image;
     private VkDeviceMemory _memory;
@@ -52,7 +53,7 @@ public sealed unsafe class LookupTable : IDisposable
     private int _users;
     private bool _disposed;
 
-    private LookupTable(VulkanDevice device)
+    private LookupTable(ChainDevice device)
     {
         _device = device;
         _d = device.Dispatch;
@@ -78,7 +79,7 @@ public sealed unsafe class LookupTable : IDisposable
     public void RemoveUser() => Interlocked.Decrement(ref _users);
 
     /// <summary>The layout of set 1 as the table pipeline declares it; a set made with one layout so defined binds with any other.</summary>
-    internal static VkDescriptorSetLayout CreateSetLayout(VulkanDevice device)
+    internal static VkDescriptorSetLayout CreateSetLayout(ChainDevice device)
     {
         var binding = new VkDescriptorSetLayoutBinding
         {
@@ -98,7 +99,7 @@ public sealed unsafe class LookupTable : IDisposable
     /// upload has run. Not for a thread that presents: two allocations of 64 MiB.
     /// </summary>
     /// <exception cref="VulkanException">A call failed. Nothing is left behind.</exception>
-    public static LookupTable Create(VulkanDevice device)
+    public static LookupTable Create(ChainDevice device)
     {
         ArgumentNullException.ThrowIfNull(device);
         var table = new LookupTable(device);

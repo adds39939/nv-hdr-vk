@@ -1,4 +1,5 @@
 using System.Globalization;
+using NvVkCommon.Core.Settings;
 
 namespace NvHdrVk.Core.Settings;
 

@@ -1,5 +1,6 @@
 using System.Runtime.InteropServices;
-using NvHdrVk.Vulkan.Dispatch;
+using NvVkCommon.Vulkan;
+using NvVkCommon.Vulkan.Dispatch;
 using Vortice.Vulkan;
 
 namespace NvHdrVk.Vulkan.Tests.Support;
@@ -7,10 +8,10 @@ namespace NvHdrVk.Vulkan.Tests.Support;
 /// <summary>A buffer in host-visible memory that stays mapped: what pixels are uploaded from and read back into.</summary>
 internal sealed unsafe class HostBuffer : IDisposable
 {
-    private readonly VulkanDevice _device;
+    private readonly ChainDevice _device;
     private VkDeviceMemory _memory;
 
-    public HostBuffer(VulkanDevice device, long bytes, VkBufferUsageFlags usage)
+    public HostBuffer(ChainDevice device, long bytes, VkBufferUsageFlags usage)
     {
         _device = device;
         Size = bytes;
@@ -68,7 +69,7 @@ internal sealed unsafe class HostBuffer : IDisposable
     }
 
     /// <summary>Cached host memory where there is some (reading tens of megabytes back from write-combined memory is slow).</summary>
-    private static uint HostMemoryType(VulkanDevice device, uint typeBits)
+    private static uint HostMemoryType(ChainDevice device, uint typeBits)
     {
         const VkMemoryPropertyFlags Coherent = VkMemoryPropertyFlags.HostVisible | VkMemoryPropertyFlags.HostCoherent;
         try
@@ -108,7 +109,7 @@ internal sealed unsafe class VulkanRig : IDisposable
     }
 
     /// <summary>The device, as the library takes it.</summary>
-    public VulkanDevice Device { get; private set; } = null!;
+    public ChainDevice Device { get; private set; } = null!;
 
     public DeviceDispatch D => _dispatch!;
 
@@ -708,7 +709,7 @@ internal sealed unsafe class VulkanRig : IDisposable
         _dispatch = VulkanLibrary.Device(_instance, device);
         VkPhysicalDeviceMemoryProperties memory;
         _instance.GetPhysicalDeviceMemoryProperties(PhysicalDevice, &memory);
-        Device = new VulkanDevice(device, _dispatch, memory);
+        Device = new ChainDevice(device, _dispatch, memory);
 
         VkQueue queue;
         _dispatch.GetDeviceQueue(device, (uint)family, 0, &queue);

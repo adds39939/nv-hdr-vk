@@ -3,9 +3,6 @@ using NvVkCommon.Core.Settings;
 
 namespace NvHdrVk.Core.Settings;
 
-/// <summary>How the menu is drawn, resolved and clamped.</summary>
-public readonly record struct OverlayOptions(float Scale, OverlayPosition Position, float BrightnessNits, float Opacity, float PointerScale = OverlaySettings.DefaultPointerScale);
-
 /// <summary>
 /// Everything a running game uses, worked out once from all the sources and then immutable. This is what
 /// <see cref="Threading.SnapshotPublisher{T}"/> hands the present thread.

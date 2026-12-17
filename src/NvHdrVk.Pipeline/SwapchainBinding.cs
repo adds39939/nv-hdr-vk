@@ -1,7 +1,8 @@
 using NvHdrVk.Core.Conversion;
 using NvHdrVk.Core.Settings;
 using NvHdrVk.Vulkan;
-using NvHdrVk.Vulkan.Dispatch;
+using NvVkCommon.Vulkan;
+using NvVkCommon.Vulkan.Dispatch;
 using Vortice.Vulkan;
 
 namespace NvHdrVk.Pipeline;
@@ -24,7 +25,7 @@ public sealed unsafe class SwapchainBinding : IDisposable
     /// <summary>The longest <see cref="Convert"/> waits for an image's earlier conversion: see there.</summary>
     public const ulong FenceWaitNs = 1_000_000_000;
 
-    private readonly VulkanDevice _device;
+    private readonly ChainDevice _device;
     private readonly DeviceDispatch _vk;
     private readonly SwapchainBindingInfo _info;
     private readonly delegate* unmanaged<VkDevice, void*, VkResult> _setLoaderData;

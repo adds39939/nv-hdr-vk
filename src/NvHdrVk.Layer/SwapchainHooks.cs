@@ -8,7 +8,10 @@ using NvHdrVk.Core.Time;
 using NvHdrVk.Overlay;
 using NvHdrVk.Pipeline;
 using NvHdrVk.Vulkan;
-using NvHdrVk.Vulkan.Interop;
+using NvVkCommon.Input;
+using NvVkCommon.Vulkan;
+using NvVkCommon.Vulkan.Dispatch;
+using NvVkCommon.Vulkan.Interop;
 using Vortice.Vulkan;
 
 namespace NvHdrVk.Layer;
@@ -219,7 +222,7 @@ internal static unsafe class SwapchainHooks
     /// <summary>True when the menu's frame was submitted: <paramref name="done"/> is then what the present waits on.</summary>
     private static bool DrawOnPlain(DeviceState state, VkQueue queue, VkPresentInfoKHR* info, long* asideAllocated, VkSemaphore* done, bool* withMenu)
     {
-        if (LayerMenu.Begin(state, info, MonotonicClock.NowNs, converted: false, out *asideAllocated) is not PlainSwapchain shown)
+        if (LayerMenu.Instance.Begin(new MenuPresent(state, Converted: false), info, MonotonicClock.NowNs, out *asideAllocated) is not PlainSwapchain shown)
         {
             return false;
         }
@@ -229,14 +232,14 @@ internal static unsafe class SwapchainHooks
         {
             if (shown.Drawing is not { } drawing || state.Resources is not { } resources)
             {
-                LayerMenu.Refuse(state, shown, "nothing was made to draw it with");
+                LayerMenu.Instance.Refuse(new MenuPresent(state, Converted: false), shown, "nothing was made to draw it with");
                 return false;
             }
 
             if (!resources.TryFamilyOf(queue, out var family) || Array.IndexOf(resources.DrawFamilies, family) < 0)
             {
                 // Said, and not tried again: the menu is open and this is why it is not to be seen.
-                LayerMenu.Refuse(state, shown, "the queue the game presents on cannot draw");
+                LayerMenu.Instance.Refuse(new MenuPresent(state, Converted: false), shown, "the queue the game presents on cannot draw");
                 return false;
             }
 
@@ -244,10 +247,10 @@ internal static unsafe class SwapchainHooks
             {
                 if (info->pSwapchains[i].Handle == shown.Swapchain.Handle)
                 {
-                    var drawn = drawing.TryDraw(queue, family, info->pImageIndices[i], info->waitSemaphoreCount, info->pWaitSemaphores, LayerMenu.Overlay, out *done);
+                    var drawn = drawing.TryDraw(queue, family, info->pImageIndices[i], info->waitSemaphoreCount, info->pWaitSemaphores, LayerMenu.Instance.Overlay, out *done);
                     if (!drawn && drawing.LastDrawFailed)
                     {
-                        LayerMenu.Refuse(state, shown, "a frame of it could not be submitted");
+                        LayerMenu.Instance.Refuse(new MenuPresent(state, Converted: false), shown, "a frame of it could not be submitted");
                     }
 
                     return drawn;
@@ -258,7 +261,7 @@ internal static unsafe class SwapchainHooks
         }
         finally
         {
-            LayerMenu.End();
+            LayerMenu.Instance.End();
         }
     }
 
@@ -270,7 +273,7 @@ internal static unsafe class SwapchainHooks
     {
         var drawing = swapchain.Drawing;
         var idle = drawing?.WaitIdle(DestroyWaitNs) ?? true;
-        LayerMenu.OnSwapchainReleased(swapchain, idle);
+        LayerMenu.Instance.OnSwapchainReleased(swapchain, idle);
         if (drawing is null)
         {
             return;
@@ -474,7 +477,7 @@ internal static unsafe class SwapchainHooks
         // The open menu first: its frame is drawn and what was changed in it is in the settings this present reads.
         // The swapchain it is shown on has the menu's triangles recorded after its conversion; until then nothing
         // else may touch the toolkit.
-        var shown = LayerMenu.IsOpen ? LayerMenu.Begin(state, info, MonotonicClock.NowNs, converted: true, out *asideAllocated) : null;
+        var shown = LayerMenu.Instance.IsOpen ? LayerMenu.Instance.Begin(new MenuPresent(state, Converted: true), info, MonotonicClock.NowNs, out *asideAllocated) : null;
         *withMenu = shown is not null;
         var conversions = 0u;
         var dumps = false;
@@ -491,10 +494,10 @@ internal static unsafe class SwapchainHooks
                 {
                     // What the menu recorded may not have been submitted, and the toolkit thinks it was (its
                     // letters' texture, for one): what drew it here is given up, and it is not drawn here again.
-                    LayerMenu.Refuse(state, shown, $"a frame with it could not be converted: {failed}");
+                    LayerMenu.Instance.Refuse(new MenuPresent(state, Converted: true), shown, $"a frame with it could not be converted: {failed}");
                 }
 
-                LayerMenu.End();
+                LayerMenu.Instance.End();
             }
         }
 
@@ -512,7 +515,7 @@ internal static unsafe class SwapchainHooks
     }
 
     /// <summary>The conversions of a present, each submitted on the presenting queue; the menu's frame with the one of <paramref name="shown"/>.</summary>
-    private static VkResult Convert(DeviceState state, VkQueue queue, uint family, VkPresentInfoKHR* info, VkSemaphore* semaphores, MenuHost? shown, ref uint conversions, ref bool dumps)
+    private static VkResult Convert(DeviceState state, VkQueue queue, uint family, VkPresentInfoKHR* info, VkSemaphore* semaphores, KeptSwapchain? shown, ref uint conversions, ref bool dumps)
     {
         var count = info->swapchainCount;
         var snapshot = LayerRuntime.Settings.Current;
@@ -548,7 +551,7 @@ internal static unsafe class SwapchainHooks
                 continue;
             }
 
-            failed = ConvertOne(state, queue, family, info, i, converted, semaphores, ReferenceEquals(converted, shown) ? LayerMenu.Overlay : null, ref conversions, ref dumps);
+            failed = ConvertOne(state, queue, family, info, i, converted, semaphores, ReferenceEquals(converted, shown) ? LayerMenu.Instance.Overlay : null, ref conversions, ref dumps);
             if (failed != VkResult.Success)
             {
                 break;
@@ -568,7 +571,7 @@ internal static unsafe class SwapchainHooks
             SetMetadata(state, converted, settings, converted.Binding.Table is not null);
             converted.SettingsVersion = snapshot.Version;
         }
-        else if (converted.StatesPattern != (LayerMenu.PatternOn(converted) == CalibrationPattern.Peak))
+        else if (converted.StatesPattern != (LayerMenu.Instance.PatternOn(converted) == CalibrationPattern.Peak))
         {
             // The peak pattern has come or gone: what the picture is said to go up to changes with it.
             SetMetadata(state, converted, snapshot.Value.Hdr, converted.Binding.Table is not null);
@@ -722,7 +725,7 @@ internal static unsafe class SwapchainHooks
         var idle = swapchain.Binding.WaitIdle(DestroyWaitNs);
 
         // What draws the menu on these images goes before they do, or is left with them.
-        LayerMenu.OnSwapchainReleased(swapchain, idle);
+        LayerMenu.Instance.OnSwapchainReleased(swapchain, idle);
         if (!idle)
         {
             lock (state.SetupLock)
@@ -829,7 +832,7 @@ internal static unsafe class SwapchainHooks
 
         public DeviceResources Resources;
 
-        public SurfaceKind Surface;
+        public WindowSystem Surface;
     }
 
     /// <summary>Whether a swapchain is converted, and if not why. Asks the surface and the device; changes nothing.</summary>
@@ -880,7 +883,7 @@ internal static unsafe class SwapchainHooks
             return ConversionRefusal.SurfaceQueryFailed;
         }
 
-        plan.Surface = instance.Surfaces.Find((nint)info->surface.Handle)?.Kind ?? SurfaceKind.Unknown;
+        plan.Surface = instance.Surfaces.Find((nint)info->surface.Handle)?.WindowSystem ?? WindowSystem.Unknown;
 
         // Does the surface take HDR10?
         uint formatCount = 0;
@@ -1075,9 +1078,9 @@ internal static unsafe class SwapchainHooks
                 LayerLog.Buffer.Write(LogLevel.Info, $"device {state.Number}: no TrueHDR on this device, which cannot have a 256x256x256 texture of the HDR10 format: SDR is shown inside HDR as it is");
             }
 
-            var vulkanDevice = new VulkanDevice(device, state.Dispatch, memory);
+            var vulkanDevice = new ChainDevice(device, state.Dispatch, memory);
             var pipeline = new HdrPipeline(vulkanDevice, new HdrPipelineOptions { SetLoaderData = setLoaderData });
-            var resources = new DeviceResources(vulkanDevice, pipeline, new DeviceTables(state, pipeline, tablesSupported), [.. queues], [.. queueFamilies], flags);
+            var resources = new DeviceResources(vulkanDevice, state.SetLoaderData, pipeline, new DeviceTables(state, pipeline, tablesSupported), [.. queues], [.. queueFamilies], flags);
             state.Resources = resources;
             return resources;
         }
@@ -1220,11 +1223,11 @@ internal static unsafe class SwapchainHooks
         }
     }
 
-    internal static string SurfaceName(SurfaceKind kind) => kind switch
+    internal static string SurfaceName(WindowSystem windowSystem) => windowSystem switch
     {
-        SurfaceKind.Wayland => "Wayland",
-        SurfaceKind.Xcb => "X11 (xcb)",
-        SurfaceKind.Xlib => "X11 (Xlib)",
+        WindowSystem.Wayland => "Wayland",
+        WindowSystem.Xcb => "X11 (xcb)",
+        WindowSystem.Xlib => "X11 (Xlib)",
         _ => "unknown",
     };
 
@@ -1244,9 +1247,9 @@ internal static unsafe class SwapchainHooks
         }
 
         // While the menu's peak pattern is drawn the picture goes up to the pattern's field, whatever converts.
-        var pattern = LayerMenu.PatternOn(swapchain) == CalibrationPattern.Peak;
+        var pattern = LayerMenu.Instance.PatternOn(swapchain) == CalibrationPattern.Peak;
         swapchain.StatesPattern = pattern;
-        var metadata = pattern ? Hdr10Metadata.ForPeak((int)MenuModel.PatternFieldNits)
+        var metadata = pattern ? Hdr10Metadata.ForPeak((int)HdrMenu.PatternFieldNits)
             : trueHdr ? Hdr10Metadata.ForPeak(swapchain.TablePeakNits)
             : Hdr10Metadata.ForSdrInsideHdr(settings);
         if (metadata == swapchain.Metadata)

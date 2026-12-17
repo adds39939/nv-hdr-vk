@@ -1,4 +1,5 @@
 using NvHdrVk.Vulkan.Tests.Support;
+using NvVkCommon.Overlay;
 using Vortice.Vulkan;
 
 namespace NvHdrVk.Overlay.Tests;
@@ -43,8 +44,8 @@ public sealed unsafe class MenuTimingTests(GpuFixture fixture) : GpuTest(fixture
         }
 
         using var menu = MenuSupport.NewMenu();
-        var model = new MenuModel();
-        model.Set(MenuSetting.MenuScale, scale);
+        var model = new HdrMenu();
+        model.MenuSettings.Scale.Set(scale);
         var input = new MenuInput { Width = Width, Height = Height, Seconds = 1f / 60 };
         using var picture = rig.CreateDestination(Width, Height, format);
         rig.Fill(picture, 400, 450, 500, 3);

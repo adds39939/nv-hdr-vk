@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using NvVkCommon.Core.Settings;
 
 namespace NvHdrVk.Core.Settings;
 
@@ -45,50 +46,6 @@ public sealed class HotkeySettings
 
     /// <summary>Switches conversion on and off.</summary>
     public string? Toggle { get; set; }
-}
-
-/// <summary>The two keys of <see cref="HotkeySettings"/>.</summary>
-public enum Hotkey
-{
-    /// <summary>Opens and closes the menu: <see cref="HotkeySettings.Menu"/>.</summary>
-    Menu = 0,
-
-    /// <summary>Switches conversion on and off: <see cref="HotkeySettings.Toggle"/>.</summary>
-    Toggle,
-}
-
-/// <summary>How the menu is drawn. Null is the default.</summary>
-public sealed class OverlaySettings
-{
-    public const float MinScale = 0.5f;
-    public const float MaxScale = 3f;
-    public const float MinBrightnessNits = 80f;
-    public const float MaxBrightnessNits = 500f;
-    public const float MinOpacity = 0.2f;
-    public const float MaxOpacity = 1f;
-    public const float DefaultScale = 1f;
-    public const OverlayPosition DefaultPosition = OverlayPosition.TopLeft;
-    public const float DefaultBrightnessNits = 0f;
-    public const float DefaultOpacity = 0.9f;
-    public const float MinPointerScale = 0.25f;
-    public const float MaxPointerScale = 4f;
-    public const float DefaultPointerScale = 1f;
-
-    public float? Scale { get; set; }
-
-    public OverlayPosition? Position { get; set; }
-
-    /// <summary>The luminance of the menu's white on an HDR picture. 0 means "the paper white".</summary>
-    public float? BrightnessNits { get; set; }
-
-    public float? Opacity { get; set; }
-
-    /// <summary>
-    /// How many pixels of a game's picture one unit of the desktop is, at most: the display's scale (1.5 where the
-    /// desktop is at 150%). A Wayland pointer is reported in those units, and nothing tells the layer how large a
-    /// game's window is in them; where the pointer has been tells it more (see the menu's pointer).
-    /// </summary>
-    public float? PointerScale { get; set; }
 }
 
 /// <summary>Where the NVIDIA VFX SDK is, when it is not in one of the places looked in by default.</summary>

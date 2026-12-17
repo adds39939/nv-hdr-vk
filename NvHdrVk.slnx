@@ -11,6 +11,8 @@
   <Folder Name="/external/nv-vk-common/">
     <Project Path="external/nv-vk-common/src/NvVkCommon.Core/NvVkCommon.Core.csproj" />
     <Project Path="external/nv-vk-common/src/NvVkCommon.Input/NvVkCommon.Input.csproj" />
+    <Project Path="external/nv-vk-common/src/NvVkCommon.Overlay/NvVkCommon.Overlay.csproj" />
+    <Project Path="external/nv-vk-common/src/NvVkCommon.Vulkan/NvVkCommon.Vulkan.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/NvHdrVk.Core/NvHdrVk.Core.csproj" />

@@ -1,8 +1,8 @@
 using System.Runtime.InteropServices;
 using NvHdrVk.Core.Diagnostics;
 using NvHdrVk.Core.Time;
-using NvHdrVk.Vulkan.Dispatch;
-using NvHdrVk.Vulkan.Interop;
+using NvVkCommon.Vulkan.Dispatch;
+using NvVkCommon.Vulkan.Interop;
 using Vortice.Vulkan;
 
 namespace NvHdrVk.Layer;
@@ -724,7 +724,7 @@ internal static unsafe class Exports
             var allocatedControl = LayerControl.OnPresent(state, entered);
             long below;
             var withMenu = false;
-            if (LayerMenu.IsOpen && state.Plain.Count != 0 && presentInfo != null)
+            if (LayerMenu.Instance.IsOpen && state.Plain.Count != 0 && presentInfo != null)
             {
                 long allocatedAside;
                 result = SwapchainHooks.PresentPlain(state, queue, presentInfo, &below, &allocatedAside, &withMenu);

@@ -1,3 +1,4 @@
+using NvVkCommon.Overlay;
 
 namespace NvHdrVk.Overlay.Tests;
 

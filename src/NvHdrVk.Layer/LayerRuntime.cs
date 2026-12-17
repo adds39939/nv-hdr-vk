@@ -3,8 +3,9 @@ using NvHdrVk.Core.Color;
 using NvHdrVk.Core.Control;
 using NvHdrVk.Core.Diagnostics;
 using NvHdrVk.Core.Settings;
-using NvHdrVk.Core.TrueHdr;
 using NvHdrVk.Core.Threading;
+using NvHdrVk.Core.TrueHdr;
+using NvVkCommon.Core.Settings;
 
 namespace NvHdrVk.Layer;
 

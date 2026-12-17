@@ -1,5 +1,6 @@
 using NvHdrVk.Vulkan;
-using NvHdrVk.Vulkan.Dispatch;
+using NvVkCommon.Vulkan;
+using NvVkCommon.Vulkan.Dispatch;
 using Vortice.Vulkan;
 
 namespace NvHdrVk.Pipeline;
@@ -21,7 +22,7 @@ namespace NvHdrVk.Pipeline;
 /// </summary>
 public sealed unsafe class TableUpload : IDisposable
 {
-    private readonly VulkanDevice _device;
+    private readonly ChainDevice _device;
     private readonly DeviceDispatch _vk;
     private LookupTable? _table;
     private VkCommandPool _pool;
@@ -29,7 +30,7 @@ public sealed unsafe class TableUpload : IDisposable
     private VkFence _fence;
     private bool _submitted;
 
-    private TableUpload(VulkanDevice device, uint queueFamily)
+    private TableUpload(ChainDevice device, uint queueFamily)
     {
         _device = device;
         _vk = device.Dispatch;

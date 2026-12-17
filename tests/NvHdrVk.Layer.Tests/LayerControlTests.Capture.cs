@@ -2,6 +2,7 @@ using System.Diagnostics;
 using NvHdrVk.Overlay;
 using NvHdrVk.Vulkan.Tests.Support;
 using NvVkCommon.Input;
+using NvVkCommon.Overlay;
 
 namespace NvHdrVk.Layer.Tests;
 
@@ -14,8 +15,8 @@ public sealed unsafe partial class LayerControlTests
     /// <summary>Opens the menu with a capture of the test's own in force, and presents until the capture has been polled.</summary>
     private FakeCapture OpenWithCapture(ulong swapchain, List<FakeCapture> made, Func<FakeCapture>? make = null)
     {
-        LayerControl.CaptureWanted = true;
-        LayerControl.CaptureFactory = (keyboards, keyboardToo) =>
+        LayerMenu.Instance.CaptureWanted = true;
+        LayerMenu.Instance.CaptureFactory = (keyboards, keyboardToo) =>
         {
             var capture = make?.Invoke() ?? new FakeCapture(keyboard: keyboardToo);
             made.Add(capture);
@@ -24,7 +25,7 @@ public sealed unsafe partial class LayerControlTests
 
         OpenWithTheHotkey(swapchain);
         Present(swapchain, 2);
-        Assert.True(LayerMenu.IsOpen);
+        Assert.True(LayerMenu.Instance.IsOpen);
         Assert.NotEmpty(made);
         return made[^1];
     }
@@ -39,10 +40,10 @@ public sealed unsafe partial class LayerControlTests
 
     private static void StopCapturing()
     {
-        LayerControl.CaptureFactory = static (_, _) => null;
-        LayerControl.CaptureWanted = false;
-        LayerControl.KeyboardStaysWithGame = false;
-        LayerControl.KeyboardTimeoutMs = int.MaxValue;
+        LayerMenu.Instance.CaptureFactory = static (_, _) => null;
+        LayerMenu.Instance.CaptureWanted = false;
+        LayerMenu.Instance.KeyboardStaysWithGame = false;
+        LayerMenu.Instance.KeyboardTimeoutMs = int.MaxValue;
     }
 
     /// <summary>
@@ -64,19 +65,19 @@ public sealed unsafe partial class LayerControlTests
                 Present(swapchain, i);
             }
 
-            var captures = LayerControl.Captures;
+            var captures = LayerMenu.Instance.Captures;
             var capture = OpenWithCapture(swapchain, made);
             Assert.Single(made);
             Assert.True(capture.Polls > 0);
-            Assert.Equal(captures + 1, LayerControl.Captures);
+            Assert.Equal(captures + 1, LayerMenu.Instance.Captures);
 
             // Its keys turn the menu's pages.
-            for (var i = 0; i < 4 && LayerMenu.Model!.Page != MenuPage.Picture; i++)
+            for (var i = 0; i < 4 && LayerMenu.Instance.Model!.Page.Name != "Picture"; i++)
             {
                 TapOn(capture, swapchain, Tab);
             }
 
-            Assert.Equal(MenuPage.Picture, LayerMenu.Model!.Page);
+            Assert.Equal("Picture", LayerMenu.Instance.Model!.Page.Name);
 
             // The cursor starts in the middle; the surface is as wide as the picture, so a unit is a pixel. Into the
             // corner, then down the menu at one place across it, a click at each step, until the first control that
@@ -86,7 +87,7 @@ public sealed unsafe partial class LayerControlTests
             Present(swapchain, 0);
             capture.Move(60, 16);
             Assert.True(InForce.Enabled);
-            var pointed = LayerMenu.Pointed;
+            var pointed = LayerMenu.Instance.Pointed;
             var clicked = false;
             for (var y = 20; y < 300 && !clicked; y += 4)
             {
@@ -100,7 +101,7 @@ public sealed unsafe partial class LayerControlTests
             }
 
             Assert.True(clicked, "no click down the menu switched HDR off");
-            Assert.True(LayerMenu.Pointed > pointed);
+            Assert.True(LayerMenu.Instance.Pointed > pointed);
 
             // The same click again switches it back on: the cursor stayed where it was.
             capture.Hold(PointerButtons.Left);
@@ -110,7 +111,7 @@ public sealed unsafe partial class LayerControlTests
             Assert.True(InForce.Enabled);
 
             // Frames with the mouse moving and keys going down and up allocate nothing.
-            var allocated = LayerMenu.AllocatedBytes;
+            var allocated = LayerMenu.Instance.AllocatedBytes;
             var control = LayerControl.AllocatedBytes;
             for (var i = 0u; i < 600; i++)
             {
@@ -123,7 +124,7 @@ public sealed unsafe partial class LayerControlTests
                 Present(swapchain, i % 3);
             }
 
-            Assert.Equal(allocated, LayerMenu.AllocatedBytes);
+            Assert.Equal(allocated, LayerMenu.Instance.AllocatedBytes);
             Assert.Equal(control, LayerControl.AllocatedBytes);
             capture.Key(Down, false);
 
@@ -132,7 +133,7 @@ public sealed unsafe partial class LayerControlTests
             capture.Key(LeftShift, true);
             capture.Key(F6, true);
             Present(swapchain, 0);
-            Assert.False(LayerMenu.IsOpen);
+            Assert.False(LayerMenu.Instance.IsOpen);
             Assert.True(capture.Disposed);
             capture.Key(F6, false);
             capture.Key(LeftShift, false);
@@ -142,7 +143,7 @@ public sealed unsafe partial class LayerControlTests
             capture = OpenWithCapture(swapchain, made);
             Assert.Equal(2, made.Count);
             TapOn(capture, swapchain, Escape);
-            Assert.False(LayerMenu.IsOpen);
+            Assert.False(LayerMenu.Instance.IsOpen);
             Present(swapchain, 2);
             Assert.True(capture.Disposed);
             Assert.Empty(FakeVulkan.Errors);
@@ -169,9 +170,9 @@ public sealed unsafe partial class LayerControlTests
         {
             var refused = OpenWithCapture(swapchain, made, () => new FakeCapture(CaptureState.Unavailable, "the desktop does not offer zwlr_layer_shell_v1"));
             Assert.True(refused.Disposed);
-            var page = LayerMenu.Model!.Page;
+            var page = LayerMenu.Instance.Model!.Page.Name;
             Tap(swapchain, Tab);
-            Assert.NotEqual(page, LayerMenu.Model.Page);
+            Assert.NotEqual(page, LayerMenu.Instance.Model.Page.Name);
 
             // The menu's page is the process's: the next test finds it where this one did.
             TurnTo(swapchain, page);
@@ -183,18 +184,18 @@ public sealed unsafe partial class LayerControlTests
             Assert.Single(made);
 
             // One that worked and was then lost: the game's pointer is the menu's again.
-            LayerMenu.Set(false);
+            LayerMenu.Instance.Set(false);
             Present(swapchain, 0);
             var lost = OpenWithCapture(swapchain, made);
             Assert.Equal(2, made.Count);
             lost.Lose("the desktop closed the capture's surface");
             Present(swapchain, 0);
             Assert.True(lost.Disposed);
-            var pointed = LayerMenu.Pointed;
+            var pointed = LayerMenu.Instance.Pointed;
             _keyboard.Pointing = new PointerState { Inside = true, X = 60, Y = 20 };
             Present(swapchain, 1);
             Present(swapchain, 2);
-            Assert.True(LayerMenu.Pointed > pointed);
+            Assert.True(LayerMenu.Instance.Pointed > pointed);
             _keyboard.Pointing = default;
             Assert.Equal(2, made.Count);
         }
@@ -218,16 +219,16 @@ public sealed unsafe partial class LayerControlTests
         try
         {
             var capture = OpenWithCapture(swapchain, made, () => new FakeCapture { PointerElsewhere = true });
-            var pointed = LayerMenu.Pointed;
+            var pointed = LayerMenu.Instance.Pointed;
             _keyboard.Pointing = new PointerState { Inside = true, X = 60, Y = 20 };
             Present(swapchain, 0);
             Present(swapchain, 1);
-            Assert.True(LayerMenu.Pointed > pointed);
+            Assert.True(LayerMenu.Instance.Pointed > pointed);
             _keyboard.Pointing = default;
 
-            var page = LayerMenu.Model!.Page;
+            var page = LayerMenu.Instance.Model!.Page.Name;
             TapOn(capture, swapchain, Tab);
-            Assert.NotEqual(page, LayerMenu.Model.Page);
+            Assert.NotEqual(page, LayerMenu.Instance.Model.Page.Name);
             Assert.False(capture.Disposed);
             TurnTo(swapchain, page);
         }
@@ -265,11 +266,11 @@ public sealed unsafe partial class LayerControlTests
         {
             var capture = OpenWithCapture(swapchain, made);
             var waited = UntilGivenUp(capture);
-            Assert.True(waited >= TimeSpan.FromMilliseconds(LayerControl.CaptureTimeoutMs * 0.9), $"given up after {waited.TotalMilliseconds} ms");
-            Assert.False(LayerControl.KeyboardStaysWithGame);
+            Assert.True(waited >= TimeSpan.FromMilliseconds(GameMenu.CaptureTimeoutMs * 0.9), $"given up after {waited.TotalMilliseconds} ms");
+            Assert.False(LayerMenu.Instance.KeyboardStaysWithGame);
 
             // The menu is still open, on the game's keyboard; the capture is not asked for again while it is.
-            Assert.True(LayerMenu.IsOpen);
+            Assert.True(LayerMenu.Instance.IsOpen);
             Present(swapchain, 0);
             Present(swapchain, 1);
             Assert.Single(made);
@@ -295,16 +296,16 @@ public sealed unsafe partial class LayerControlTests
         try
         {
             // The rule the other tests go without: their presents are steps, and may be this far apart.
-            LayerControl.KeyboardTimeoutMs = LayerControl.DefaultKeyboardTimeoutMs;
+            LayerMenu.Instance.KeyboardTimeoutMs = GameMenu.DefaultKeyboardTimeoutMs;
             var capture = OpenWithCapture(swapchain, made);
             Assert.True(capture.TakesKeyboard);
             UntilGivenUp(capture);
 
             // Given up for the keyboard's sake, which the rule for a game that has merely stopped never says.
-            Assert.True(LayerControl.KeyboardStaysWithGame);
+            Assert.True(LayerMenu.Instance.KeyboardStaysWithGame);
 
             // With its keyboard back the game presents again, and the menu, still open, takes the pointer alone.
-            Assert.True(LayerMenu.IsOpen);
+            Assert.True(LayerMenu.Instance.IsOpen);
             var started = Stopwatch.GetTimestamp();
             for (var i = 0u; made.Count < 2; i++)
             {
@@ -319,19 +320,19 @@ public sealed unsafe partial class LayerControlTests
             Assert.True(pointer.Polls > 0);
 
             // The game's keyboard works the menu, as it does where there is no capture.
-            var page = LayerMenu.Model!.Page;
+            var page = LayerMenu.Instance.Model!.Page.Name;
             Tap(swapchain, Tab);
-            Assert.NotEqual(page, LayerMenu.Model.Page);
+            Assert.NotEqual(page, LayerMenu.Instance.Model.Page.Name);
             TurnTo(swapchain, page);
 
             // This one is not given up early, though the game stops as soon after it: the keyboard is not why.
             var waited = UntilGivenUp(pointer);
-            Assert.True(waited >= TimeSpan.FromMilliseconds(LayerControl.CaptureTimeoutMs * 0.9), $"given up after {waited.TotalMilliseconds} ms");
+            Assert.True(waited >= TimeSpan.FromMilliseconds(GameMenu.CaptureTimeoutMs * 0.9), $"given up after {waited.TotalMilliseconds} ms");
 
             // Closed and opened again: the pointer alone from the start, with nothing to wait for.
             Present(swapchain, 0);
             Tap(swapchain, Escape);
-            Assert.False(LayerMenu.IsOpen);
+            Assert.False(LayerMenu.Instance.IsOpen);
             OpenWithTheHotkey(swapchain);
             Present(swapchain, 2);
             Assert.Equal(3, made.Count);
@@ -352,8 +353,8 @@ public sealed unsafe partial class LayerControlTests
         var asked = 0;
         try
         {
-            LayerControl.CaptureWanted = false;
-            LayerControl.CaptureFactory = (_, _) =>
+            LayerMenu.Instance.CaptureWanted = false;
+            LayerMenu.Instance.CaptureFactory = (_, _) =>
             {
                 asked++;
                 return new FakeCapture();
@@ -364,7 +365,7 @@ public sealed unsafe partial class LayerControlTests
                 Present(swapchain, i % 3);
             }
 
-            Assert.True(LayerMenu.IsOpen);
+            Assert.True(LayerMenu.Instance.IsOpen);
             Assert.Equal(0, asked);
         }
         finally

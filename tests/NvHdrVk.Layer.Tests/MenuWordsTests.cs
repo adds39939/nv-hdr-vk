@@ -1,6 +1,7 @@
 using System.Text;
 using NvHdrVk.Core.Conversion;
 using NvHdrVk.Overlay;
+using NvVkCommon.Overlay;
 
 namespace NvHdrVk.Layer.Tests;
 
