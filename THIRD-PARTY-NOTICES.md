@@ -19,10 +19,6 @@ accepts NVIDIA's terms. Licensed by NVIDIA Corporation under the NVIDIA Open Mod
 | cimgui | in `cimgui.so` | © 2015 Stephan Dilly | MIT |
 | DejaVu Sans (a subset, the menu's font) | compiled into the layer | © 2003 Bitstream, Inc.; DejaVu changes are in the public domain | Bitstream Vera Fonts licence (below) |
 
-One file in the source tree is another project's and is in no release: `tools/wayland-keys/protocol/color-management-v1.xml`,
-the Wayland colour-management protocol's description from wayland-protocols (MIT; its copyright
-holders and the licence are at its head). The tests' stand-in compositor is built from it.
-
 ## MIT License
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and

@@ -33,6 +33,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
 
       - uses: actions/setup-dotnet@v6
         with:
@@ -51,20 +53,19 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          submodules: true
 
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 11.0.x
 
       # clang and zlib for NativeAOT; the Vulkan headers for the C harness; the loader and Mesa's software device so
-      # that the layer is loaded by a real loader here too (a hosted runner has no GPU and no display). For the
-      # keyboard listeners: libwayland's server library, headers and scanner for the stand-in compositor, and an X
-      # server to throw away with the library that presses keys on it.
+      # that the layer is loaded by a real loader here too (a hosted runner has no GPU and no display).
       - name: Install prerequisites
         run: >
           sudo apt-get update && sudo apt-get install -y --no-install-recommends
           clang zlib1g-dev libvulkan-dev libvulkan1 mesa-vulkan-drivers binutils
-          pkg-config libwayland-dev libwayland-bin libwayland-client0 xvfb libxcb1 libxcb-xtest0
 
       - name: Publish
         env:
@@ -85,16 +86,6 @@ jobs:
         env:
           NV_HDR_VK_TEST_REQUIRE_ARTIFACTS: 1
         run: dotnet test tests/NvHdrVk.Layer.Tests -c Release --logger "console;verbosity=normal"
-
-      - name: Build the stand-in compositor
-        run: tools/wayland-keys/build.sh
-
-      # The keyboard listeners on real connections: libwayland against the stand-in compositor, libxcb against an
-      # Xvfb the tests start. Here both must be there: nothing is skipped for want of them.
-      - name: Test the keyboard listeners
-        env:
-          NV_HDR_VK_TEST_REQUIRE_ARTIFACTS: 1
-        run: dotnet test tests/NvHdrVk.Input.Tests -c Release --logger "console;verbosity=normal"
 
       # The shader converter, the pipeline and the menu's renderer on Mesa's software device: every pixel against the
       # CPU reference or the golden pictures, on a second implementation of Vulkan. (The build-and-test job above has

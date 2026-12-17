@@ -4,9 +4,10 @@ using NvHdrVk.Core.Conversion;
 using NvHdrVk.Core.Diagnostics;
 using NvHdrVk.Core.Install;
 using NvHdrVk.Core.Settings;
-using NvHdrVk.Input;
 using NvHdrVk.Overlay;
 using NvHdrVk.Pipeline;
+using NvVkCommon.Core.Settings;
+using NvVkCommon.Input;
 using Vortice.Vulkan;
 
 namespace NvHdrVk.Layer;

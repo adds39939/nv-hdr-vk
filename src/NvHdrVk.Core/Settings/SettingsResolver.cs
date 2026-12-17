@@ -1,4 +1,5 @@
 using System.Globalization;
+using NvVkCommon.Core.Settings;
 
 namespace NvHdrVk.Core.Settings;
 
@@ -25,7 +26,7 @@ public sealed record ResolvedSettings(
 
 /// <summary>
 /// What the desktop a game is shown on makes the defaults, where nothing states them: the peak that matches the
-/// display (<see cref="Color.DisplayLuminance.PeakSetting"/>), and the middle grey and paper white that match the
+/// display (<see cref="Color.DisplayPeak"/>), and the middle grey and paper white that match the
 /// desktop's own SDR white (<see cref="Color.PictureTreatment"/>). Null where the desktop says nothing.
 /// </summary>
 public readonly record struct DesktopMatch(int? PeakNits, int? MiddleGrey, float? PaperWhiteNits)

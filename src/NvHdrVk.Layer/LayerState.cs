@@ -1,9 +1,9 @@
 using NvHdrVk.Core.Color;
 using NvHdrVk.Core.Conversion;
-using NvHdrVk.Input;
 using NvHdrVk.Pipeline;
 using NvHdrVk.Vulkan;
 using NvHdrVk.Vulkan.Dispatch;
+using NvVkCommon.Input;
 using Vortice.Vulkan;
 
 namespace NvHdrVk.Layer;

@@ -1,0 +1,4 @@
+[submodule "external/nv-vk-common"]
+	path = external/nv-vk-common
+	url = https://github.com/adds39939/nv-vk-common.git
+	branch = master

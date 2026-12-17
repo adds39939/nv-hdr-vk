@@ -1,5 +1,6 @@
 using NvHdrVk.Core.Settings;
 using NvHdrVk.Core.Threading;
+using NvVkCommon.Core.Settings;
 
 namespace NvHdrVk.Core.Control;
 

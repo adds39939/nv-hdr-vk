@@ -1,5 +1,6 @@
 using NvHdrVk.Core.Settings;
 using NvHdrVk.Vulkan.Tests.Support;
+using NvVkCommon.Core.Color;
 
 namespace NvHdrVk.Overlay.Tests;
 
@@ -195,7 +196,7 @@ public sealed unsafe class ImGuiMenuTests
 
         // The desktop says what the display shows: the button above the pattern takes its word, and is gone
         // once the peak is what it would make it.
-        _model.Display = new NvHdrVk.Core.Color.DisplayLuminance(800, 500);
+        _model.Display = new DisplayLuminance(800, 500);
         Frames(menu, 2);
         Tap(menu, MenuKeys.Up);
         Tap(menu, MenuKeys.Press);

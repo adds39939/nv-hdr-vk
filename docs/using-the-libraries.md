@@ -4,7 +4,9 @@ The layer and `nvhdr` are hosts over libraries, and each level of them can be us
 All are `net11.0`, trim- and NativeAOT-compatible, and Linux x64 at run time. Nothing is on NuGet
 yet: reference the projects (a git submodule and `ProjectReference`s do), and take this repository's
 `Directory.Packages.props` versions for Vortice.Vulkan and Hexa.NET.ImGui. The licence is the GPL,
-version 3 or later, so an application that links them is distributed under it too.
+version 3 or later, so an application that links them is distributed under it too. `NvHdrVk.Core` needs
+[nv-vk-common](https://github.com/adds39939/nv-vk-common), which is a submodule of this repository: clone it
+with `--recurse-submodules`.
 
 | Level | Project | For | Brings |
 | --- | --- | --- | --- |
@@ -188,7 +190,7 @@ model.Requests = MenuRequests.None;
   recorded for the same image the time before must have finished executing (the fence or the
   present of that image says so); `IFrameOverlay` at level 2 arranges exactly that.
 - Input is whatever the application has: translate its key and pointer events into `MenuKeys` and
-  `MenuButtons`. `NvHdrVk.Input` is how the layer gets them without owning a window (a Wayland
+  `MenuButtons`. `NvVkCommon.Input` is how the layer gets them without owning a window (a Wayland
   listener on the game's connection; on X11, the keyboard and pointer asked for over a connection
   of its own); an application with its own event loop does not need it.
 - The Calibrate page draws its patterns through the same draw data. `model.Display` (a

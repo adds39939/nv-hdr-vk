@@ -10,6 +10,19 @@
 #
 # For a new release: pkgver, pkgrel back to 1, `updpkgsums`, and `makepkg --printsrcinfo > .SRCINFO`. The wheel
 # is the one scripts/bundle-truehdr.py of that release is pinned to.
+#
+# The release after 1.3.0 is the first that is built with .NET 11 and has nv-vk-common as a submodule, which GitHub's
+# archive of a tag leaves out. Along with the above it needs, this once:
+#
+#   makedepends: dotnet-sdk-11.0 in place of dotnet-sdk-10.0
+#   _common=<commit>, the one the submodule is at: git rev-parse v<pkgver>:external/nv-vk-common
+#   source, after the first: "nv-vk-common-$_common.tar.gz::https://github.com/adds39939/nv-vk-common/archive/$_common.tar.gz"
+#   prepare() {
+#       rm -rf "$pkgname-$pkgver/external/nv-vk-common"
+#       mv "nv-vk-common-$_common" "$pkgname-$pkgver/external/nv-vk-common"
+#   }
+#
+# and every release after it, _common brought up to date.
 pkgname=nv-hdr-vk
 pkgver=1.3.0
 pkgrel=1

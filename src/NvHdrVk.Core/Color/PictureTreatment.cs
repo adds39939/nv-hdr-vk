@@ -1,5 +1,6 @@
 using System.Globalization;
 using NvHdrVk.Core.Settings;
+using NvVkCommon.Core.Color;
 
 namespace NvHdrVk.Core.Color;
 

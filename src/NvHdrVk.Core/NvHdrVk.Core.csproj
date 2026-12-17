@@ -9,6 +9,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\external\nv-vk-common\src\NvVkCommon.Core\NvVkCommon.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="NvHdrVk.Core.Tests" />
   </ItemGroup>
 

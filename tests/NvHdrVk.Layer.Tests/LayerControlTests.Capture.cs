@@ -1,7 +1,7 @@
 using System.Diagnostics;
-using NvHdrVk.Input;
 using NvHdrVk.Overlay;
 using NvHdrVk.Vulkan.Tests.Support;
+using NvVkCommon.Input;
 
 namespace NvHdrVk.Layer.Tests;
 

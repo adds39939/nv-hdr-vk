@@ -4,7 +4,9 @@ using NvHdrVk.Core.Control;
 using NvHdrVk.Core.Conversion;
 using NvHdrVk.Core.Diagnostics;
 using NvHdrVk.Core.Settings;
-using NvHdrVk.Input;
+using NvVkCommon.Core.Color;
+using NvVkCommon.Core.Settings;
+using NvVkCommon.Input;
 
 namespace NvHdrVk.Layer;
 
@@ -595,7 +597,7 @@ internal static class LayerControl
         {
             if (keyboard is WaylandKeyboard)
             {
-                return WaylandMenuCapture.TryStart(WaylandMenuCapture.SocketPath(Environment.GetEnvironmentVariable), keyboardToo);
+                return WaylandMenuCapture.TryStart(WaylandMenuCapture.SocketPath(Environment.GetEnvironmentVariable), "nv-hdr-vk", keyboardToo);
             }
         }
 
@@ -674,7 +676,7 @@ internal static class LayerControl
 
         // The numbers of the two enumerations are the same, by design of both. An X11 keyboard is heard on a
         // connection of the layer's own, to the display the game's environment names.
-        var keyboard = GameKeyboard.TryCreate((WindowSystem)(int)surface.Kind, surface.Display, surface.Window, null);
+        var keyboard = GameKeyboard.TryCreate((WindowSystem)(int)surface.Kind, surface.Display, surface.Window, null, followLuminance: true);
         if (keyboard is null)
         {
             LayerLog.Buffer.Write(LogLevel.Info, $"hotkeys: none on this {SwapchainHooks.SurfaceName(surface.Kind)} surface: its keyboard cannot be listened to");

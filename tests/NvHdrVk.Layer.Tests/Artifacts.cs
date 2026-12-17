@@ -24,7 +24,7 @@ internal static class Artifacts
     public static void NeedCli()
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "the published nvhdr these tests run is the Linux one");
-        Need(Cli, "dotnet publish src/NvHdrVk.Cli -c Release -r linux-x64", "src/NvHdrVk.Cli", "src/NvHdrVk.Core");
+        Need(Cli, "dotnet publish src/NvHdrVk.Cli -c Release -r linux-x64", "src/NvHdrVk.Cli", "src/NvHdrVk.Core", "external/nv-vk-common/src/NvVkCommon.Core");
     }
 
     public static string Harness => Path.Combine(RepositoryRoot, "artifacts", "layer-harness", "harness");
@@ -63,11 +63,11 @@ internal static class Artifacts
     public static void NeedLayer()
     {
         Assert.SkipUnless(OperatingSystem.IsLinux(), "the layer is a Linux library");
-        Need(Layer, "dotnet publish src/NvHdrVk.Layer -c Release -r linux-x64", "src/NvHdrVk.Layer", "src/NvHdrVk.Pipeline", "src/NvHdrVk.Vulkan", "src/NvHdrVk.Input", "src/NvHdrVk.Core", "native/shaders");
+        Need(Layer, "dotnet publish src/NvHdrVk.Layer -c Release -r linux-x64", "src/NvHdrVk.Layer", "src/NvHdrVk.Pipeline", "src/NvHdrVk.Vulkan", "external/nv-vk-common/src", "src/NvHdrVk.Core", "native/shaders");
     }
 
     public static void NeedTestHost() =>
-        Need(TestHost, "dotnet publish src/NvHdrVk.TestHost -c Release -r linux-x64", "src/NvHdrVk.TestHost", "src/NvHdrVk.Vulkan", "src/NvHdrVk.Core");
+        Need(TestHost, "dotnet publish src/NvHdrVk.TestHost -c Release -r linux-x64", "src/NvHdrVk.TestHost", "src/NvHdrVk.Vulkan", "src/NvHdrVk.Core", "external/nv-vk-common/src/NvVkCommon.Core");
 
     public static void NeedHarness() => Need(Harness, "tools/layer-harness/build.sh", "tools/layer-harness");
 

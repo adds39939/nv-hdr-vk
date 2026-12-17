@@ -1,12 +1,13 @@
-using NvHdrVk.Core.Color;
 using NvHdrVk.Core.Control;
 using NvHdrVk.Core.Conversion;
 using NvHdrVk.Core.Settings;
-using NvHdrVk.Input;
 using NvHdrVk.Overlay;
 using NvHdrVk.Tests.Shared;
 using NvHdrVk.Vulkan.Interop;
 using NvHdrVk.Vulkan.Tests.Support;
+using NvVkCommon.Core.Color;
+using NvVkCommon.Core.Settings;
+using NvVkCommon.Input;
 using Vortice.Vulkan;
 
 namespace NvHdrVk.Layer.Tests;

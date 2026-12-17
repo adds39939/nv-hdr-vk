@@ -8,6 +8,7 @@ using NvHdrVk.Core.Install;
 using NvHdrVk.Core.Sdk;
 using NvHdrVk.Core.Settings;
 using NvHdrVk.Core.TrueHdr;
+using NvVkCommon.Core.Color;
 
 namespace NvHdrVk.Cli;
 

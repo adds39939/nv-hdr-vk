@@ -40,7 +40,7 @@
     <ProjectReference Include="..\NvHdrVk.Core\NvHdrVk.Core.csproj" />
     <ProjectReference Include="..\NvHdrVk.Vulkan\NvHdrVk.Vulkan.csproj" />
     <ProjectReference Include="..\NvHdrVk.Pipeline\NvHdrVk.Pipeline.csproj" />
-    <ProjectReference Include="..\NvHdrVk.Input\NvHdrVk.Input.csproj" />
+    <ProjectReference Include="..\..\external\nv-vk-common\src\NvVkCommon.Input\NvVkCommon.Input.csproj" />
     <ProjectReference Include="..\NvHdrVk.Overlay\NvHdrVk.Overlay.csproj" />
   </ItemGroup>
 

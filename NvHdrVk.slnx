@@ -8,11 +8,14 @@
     <File Path="README.md" />
     <File Path=".github/workflows/ci.yml" />
   </Folder>
+  <Folder Name="/external/nv-vk-common/">
+    <Project Path="external/nv-vk-common/src/NvVkCommon.Core/NvVkCommon.Core.csproj" />
+    <Project Path="external/nv-vk-common/src/NvVkCommon.Input/NvVkCommon.Input.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/NvHdrVk.Core/NvHdrVk.Core.csproj" />
     <Project Path="src/NvHdrVk.Cli/NvHdrVk.Cli.csproj" />
     <Project Path="src/NvHdrVk.Cuda/NvHdrVk.Cuda.csproj" />
-    <Project Path="src/NvHdrVk.Input/NvHdrVk.Input.csproj" />
     <Project Path="src/NvHdrVk.Vfx/NvHdrVk.Vfx.csproj" />
     <Project Path="src/NvHdrVk.Vulkan/NvHdrVk.Vulkan.csproj" />
     <Project Path="src/NvHdrVk.Pipeline/NvHdrVk.Pipeline.csproj" />
@@ -23,7 +26,6 @@
   <Folder Name="/tests/">
     <Project Path="tests/NvHdrVk.Core.Tests/NvHdrVk.Core.Tests.csproj" />
     <Project Path="tests/NvHdrVk.Cuda.Tests/NvHdrVk.Cuda.Tests.csproj" />
-    <Project Path="tests/NvHdrVk.Input.Tests/NvHdrVk.Input.Tests.csproj" />
     <Project Path="tests/NvHdrVk.Layer.Tests/NvHdrVk.Layer.Tests.csproj" />
     <Project Path="tests/NvHdrVk.Vfx.Tests/NvHdrVk.Vfx.Tests.csproj" />
     <Project Path="tests/NvHdrVk.Vulkan.Tests/NvHdrVk.Vulkan.Tests.csproj" />

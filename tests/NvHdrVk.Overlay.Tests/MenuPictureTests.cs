@@ -3,6 +3,7 @@ using NvHdrVk.Core.Imaging;
 using NvHdrVk.Core.Settings;
 using NvHdrVk.Vulkan;
 using NvHdrVk.Vulkan.Tests.Support;
+using NvVkCommon.Core.Color;
 using Vortice.Vulkan;
 
 namespace NvHdrVk.Overlay.Tests;

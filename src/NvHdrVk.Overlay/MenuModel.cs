@@ -1,5 +1,5 @@
-using NvHdrVk.Core.Color;
 using NvHdrVk.Core.Settings;
+using NvVkCommon.Core.Color;
 
 namespace NvHdrVk.Overlay;
 
