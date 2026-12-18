@@ -215,14 +215,15 @@ public partial class ConvertedSwapchainTests
     }
 
     /// <summary>
-    /// The menu on a swapchain the layer left as the game asked, on a real device: in the game's own HDR10, and in
-    /// both kinds of SDR format. The game is asked why it is not converted and says; the menu is drawn into every
+    /// The menu on a swapchain the layer left as the game asked, on a real device: in the game's own HDR10 and scRGB,
+    /// and in both kinds of SDR format. The game is asked why it is not converted and says; the menu is drawn into every
     /// frame it presents, in a submission of the layer's own before each present, and validation, which sees the
     /// layer's render pass on the game's images and its semaphores in the game's presents, has nothing to say. The
     /// presents allocate nothing.
     /// </summary>
     [Theory]
     [InlineData("wayland", "hdr10", "game-is-hdr")]
+    [InlineData("wayland", "scrgb", "game-is-hdr")]
     [InlineData("x11", "bgra8-unorm", "no-hdr-format")]
     [InlineData("x11", "bgra8-srgb", "no-hdr-format")]
     public void On_a_swapchain_left_as_the_game_asked_the_menu_is_drawn_into_the_games_own_frames(string driver, string format, string reason)

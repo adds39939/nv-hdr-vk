@@ -447,16 +447,20 @@ internal sealed unsafe class VulkanRig : IDisposable
     }
 
     /// <summary>The pixels of an image that is in <c>TRANSFER_SRC_OPTIMAL</c>.</summary>
-    public uint[] Read(DeviceImage image)
+    public uint[] Read(DeviceImage image) => Read<uint>(image);
+
+    /// <summary>The same for an image whose pixels are a <typeparamref name="T"/> each: a <c>ulong</c> for half floats.</summary>
+    public T[] Read<T>(DeviceImage image)
+        where T : unmanaged
     {
-        using var buffer = CreateHostBuffer((long)image.Width * image.Height * 4, VkBufferUsageFlags.TransferDst);
+        using var buffer = CreateHostBuffer((long)image.Width * image.Height * sizeof(T), VkBufferUsageFlags.TransferDst);
         var cmd = NewCommandBuffer();
         Begin(cmd);
         CopyToBuffer(cmd, image, buffer);
         End(cmd);
         Run(cmd);
         Free(cmd);
-        return buffer.AsSpan<uint>().ToArray();
+        return buffer.AsSpan<T>().ToArray();
     }
 
     /// <summary>

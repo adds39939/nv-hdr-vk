@@ -30,6 +30,9 @@ internal enum SwapchainFormat
 
     /// <summary><c>A2B10G10R10_UNORM_PACK32</c> with <c>HDR10_ST2084</c>: a game doing its own HDR.</summary>
     Hdr10,
+
+    /// <summary><c>R16G16B16A16_SFLOAT</c> with <c>EXTENDED_SRGB_LINEAR</c>: a game doing its own HDR in scRGB.</summary>
+    ScRgb,
 }
 
 /// <summary>What the test host was asked to do.</summary>
@@ -47,10 +50,10 @@ internal sealed class Options
           --pattern <p>         bars or clear (bars)
           --present-mode <m>    fifo, mailbox or immediate (fifo; falls back to fifo when not offered)
           --format <f>          bgra8-srgb, bgra8-unorm, rgba8-srgb, rgba8-unorm, rgb10, bgr10 (ten bits of SDR)
-                                or hdr10; the surface must offer it
+                                hdr10 or scrgb (a game's own HDR); the surface must offer it
                                 (the first of bgra8-srgb, bgra8-unorm, rgba8-srgb that it offers)
           --colorspace          enable VK_EXT_swapchain_colorspace, as a game that knows about HDR does
-                                (implied by --format hdr10)
+                                (implied by --format hdr10 and scrgb)
           --mutable             a mutable-format swapchain with both the UNORM and the sRGB format listed, and a
                                 view of an image made in each, as DXVK does
           --twin                a second window with a swapchain of its own, both presented in one call
@@ -177,12 +180,12 @@ internal sealed class Options
             }
         }
 
-        if (options.Format == SwapchainFormat.Hdr10)
+        if (options.Format is SwapchainFormat.Hdr10 or SwapchainFormat.ScRgb)
         {
             options.ColorSpace = true;
         }
 
-        if (options.Mutable && options.Format is SwapchainFormat.Hdr10 or SwapchainFormat.Rgb10 or SwapchainFormat.Bgr10)
+        if (options.Mutable && options.Format is SwapchainFormat.Hdr10 or SwapchainFormat.ScRgb or SwapchainFormat.Rgb10 or SwapchainFormat.Bgr10)
         {
             error = "--mutable is for the 8-bit formats, which have an sRGB and a UNORM form";
             return null;
@@ -224,6 +227,7 @@ internal sealed class Options
         "rgb10" => SwapchainFormat.Rgb10,
         "bgr10" => SwapchainFormat.Bgr10,
         "hdr10" => SwapchainFormat.Hdr10,
+        "scrgb" => SwapchainFormat.ScRgb,
         _ => null,
     };
 

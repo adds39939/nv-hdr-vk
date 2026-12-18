@@ -579,7 +579,7 @@ public sealed unsafe partial class LayerControlTests
         Assert.Empty(FakeVulkan.Errors);
     }
 
-    /// <summary>A swapchain in a format the menu is not drawn in (scRGB): the menu is open and nothing is drawn, and status says why.</summary>
+    /// <summary>A swapchain in a format the menu is not drawn in (HLG): the menu is open and nothing is drawn, and status says why.</summary>
     [Fact]
     public void On_a_swapchain_whose_format_the_menu_is_not_drawn_in_nothing_is_drawn_and_status_says_why()
     {
@@ -587,10 +587,10 @@ public sealed unsafe partial class LayerControlTests
         NeedMenu();
         FakeChain.SurfaceFormats =
         [
-            new VkSurfaceFormatKHR { format = VkFormat.R16G16B16A16Sfloat, colorSpace = VkColorSpaceKHR.ExtendedSrgbLinearEXT },
+            new VkSurfaceFormatKHR { format = VkFormat.A2B10G10R10UnormPack32, colorSpace = VkColorSpaceKHR.Hdr10HlgEXT },
             new VkSurfaceFormatKHR { format = VkFormat.A2B10G10R10UnormPack32, colorSpace = VkColorSpaceKHR.Hdr10St2084EXT },
         ];
-        var own = Create(VkFormat.R16G16B16A16Sfloat, VkColorSpaceKHR.ExtendedSrgbLinearEXT);
+        var own = Create(VkFormat.A2B10G10R10UnormPack32, VkColorSpaceKHR.Hdr10HlgEXT);
         var socket = LayerControl.SocketPath!;
         var frames = LayerMenu.Instance.Frames;
         Assert.Equal("open", Ask(own, socket, "menu open").Text);
@@ -603,7 +603,41 @@ public sealed unsafe partial class LayerControlTests
         Assert.Null(Assert.Single(Device.Plain.Values()).Drawing);
         var status = Ask(own, socket, "status");
         Assert.Contains("menu=open", status.Lines);
-        Assert.Contains(status.Lines, l => l.StartsWith("menu_problem=it cannot be drawn on swapchain d", StringComparison.Ordinal) && l.Contains("R16G16B16A16Sfloat in ExtendedSrgbLinear", StringComparison.Ordinal));
+        Assert.Contains(status.Lines, l => l.StartsWith("menu_problem=it cannot be drawn on swapchain d", StringComparison.Ordinal) && l.Contains("A2B10G10R10UnormPack32 in Hdr10Hlg", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A game that does its own HDR in scRGB, as it asks for it natively and as Wine's Wayland driver asks for it: it is
+    /// left alone, and the menu is drawn into its frames as linear light. Other half floats are no such thing.
+    /// </summary>
+    [Theory]
+    [InlineData(VkColorSpaceKHR.ExtendedSrgbLinearEXT)]
+    [InlineData(VkColorSpaceKHR.PassThroughEXT)]
+    public void On_a_games_own_scrgb_the_menu_is_drawn_as_linear_light(VkColorSpaceKHR colorSpace)
+    {
+        NeedMenu();
+        FakeChain.SurfaceFormats =
+        [
+            new VkSurfaceFormatKHR { format = VkFormat.R16G16B16A16Sfloat, colorSpace = colorSpace },
+            new VkSurfaceFormatKHR { format = VkFormat.A2B10G10R10UnormPack32, colorSpace = VkColorSpaceKHR.Hdr10St2084EXT },
+        ];
+        var own = Create(VkFormat.R16G16B16A16Sfloat, colorSpace);
+        var plain = Assert.Single(Device.Plain.Values());
+        Assert.Equal(ConversionRefusal.GameIsHdr, plain.Refusal);
+        Assert.Equal(MenuEncoding.ScRgb, PlainSwapchain.EncodingOf(plain.Format, plain.ColorSpace));
+        Assert.Null(PlainSwapchain.EncodingOf(VkFormat.R16G16B16A16Sfloat, VkColorSpaceKHR.Hdr10St2084EXT));
+        LayerControl.Attach(_keyboard);
+        OpenWithTheHotkey(own);
+        var frames = LayerMenu.Instance.Frames;
+        for (var i = 0u; i < 3; i++)
+        {
+            Present(own, i);
+        }
+
+        Assert.Equal(frames + 3, LayerMenu.Instance.Frames);
+        Assert.True(plain.Drawing is { Overlays: >= 3 });
+        Assert.Null(plain.NoMenu);
+        Assert.Empty(FakeVulkan.Errors);
     }
 
     private static long MenuFailures()
@@ -653,11 +687,11 @@ public sealed unsafe partial class LayerControlTests
         NeedMenu();
         FakeChain.SurfaceFormats =
         [
-            new VkSurfaceFormatKHR { format = VkFormat.R16G16B16A16Sfloat, colorSpace = VkColorSpaceKHR.ExtendedSrgbLinearEXT },
+            new VkSurfaceFormatKHR { format = VkFormat.A2B10G10R10UnormPack32, colorSpace = VkColorSpaceKHR.Hdr10HlgEXT },
             new VkSurfaceFormatKHR { format = VkFormat.A2B10G10R10UnormPack32, colorSpace = VkColorSpaceKHR.Hdr10St2084EXT },
         ];
-        var first = Create(VkFormat.R16G16B16A16Sfloat, VkColorSpaceKHR.ExtendedSrgbLinearEXT);
-        var second = Create(VkFormat.R16G16B16A16Sfloat, VkColorSpaceKHR.ExtendedSrgbLinearEXT);
+        var first = Create(VkFormat.A2B10G10R10UnormPack32, VkColorSpaceKHR.Hdr10HlgEXT);
+        var second = Create(VkFormat.A2B10G10R10UnormPack32, VkColorSpaceKHR.Hdr10HlgEXT);
         var socket = LayerControl.SocketPath!;
         Assert.Equal("open", Ask(first, socket, "menu open").Text);
         Present(first, 0);

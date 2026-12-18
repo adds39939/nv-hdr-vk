@@ -437,6 +437,7 @@ internal sealed unsafe class Game : IDisposable
                 SwapchainFormat.Rgba8Unorm => Need(Pick(formats, VkFormat.R8G8B8A8Unorm)),
                 SwapchainFormat.Rgb10 => Need(Pick(formats, VkFormat.A2B10G10R10UnormPack32)),
                 SwapchainFormat.Bgr10 => Need(Pick(formats, VkFormat.A2R10G10B10UnormPack32)),
+                SwapchainFormat.ScRgb => Need(Pick(formats, VkFormat.R16G16B16A16Sfloat, VkColorSpaceKHR.ExtendedSrgbLinearEXT)),
                 _ => Need(Pick(formats, VkFormat.A2B10G10R10UnormPack32, VkColorSpaceKHR.Hdr10St2084EXT)),
             };
         }
@@ -607,8 +608,10 @@ internal sealed unsafe class Game : IDisposable
             _load = CreateImage(LoadWidth, LoadHeight, VkImageUsageFlags.TransferSrc | VkImageUsageFlags.TransferDst, out _loadMemory);
         }
 
-        const ulong Bytes = PatternWidth * PatternHeight * 4;
-        var bufferInfo = new VkBufferCreateInfo { size = Bytes, usage = VkBufferUsageFlags.TransferSrc, sharingMode = VkSharingMode.Exclusive };
+        // scRGB has eight bytes to a pixel, half floats; everything else four.
+        var half = _format.format == VkFormat.R16G16B16A16Sfloat;
+        var bytes = (ulong)(PatternWidth * PatternHeight * (half ? 8 : 4));
+        var bufferInfo = new VkBufferCreateInfo { size = bytes, usage = VkBufferUsageFlags.TransferSrc, sharingMode = VkSharingMode.Exclusive };
         VkBuffer staging;
         VulkanContext.Check(Device.CreateBuffer(device, &bufferInfo, null, &staging), "vkCreateBuffer");
         VkMemoryRequirements requirements;
@@ -624,8 +627,18 @@ internal sealed unsafe class Game : IDisposable
         {
             VulkanContext.Check(Device.BindBufferMemory(device, staging, stagingMemory, 0), "vkBindBufferMemory");
             void* mapped;
-            VulkanContext.Check(Device.MapMemory(device, stagingMemory, 0, Bytes, 0, &mapped), "vkMapMemory");
-            Patterns.Bars(new Span<byte>(mapped, (int)Bytes), PatternWidth, PatternHeight);
+            VulkanContext.Check(Device.MapMemory(device, stagingMemory, 0, bytes, 0, &mapped), "vkMapMemory");
+            if (half)
+            {
+                var bgra = new byte[PatternWidth * PatternHeight * 4];
+                Patterns.Bars(bgra, PatternWidth, PatternHeight);
+                Patterns.ToScRgb(bgra, new Span<ulong>(mapped, PatternWidth * PatternHeight));
+            }
+            else
+            {
+                Patterns.Bars(new Span<byte>(mapped, (int)bytes), PatternWidth, PatternHeight);
+            }
+
             if (_format.format is VkFormat.R8G8B8A8Srgb or VkFormat.R8G8B8A8Unorm)
             {
                 // The pattern is written blue first; this surface wants red first.

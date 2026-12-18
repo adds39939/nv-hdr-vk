@@ -151,6 +151,64 @@ public sealed unsafe class MenuRendererTests(GpuFixture fixture) : GpuTest(fixtu
         Assert.Equal((400.0, 450.0, 500.0, 1u), Codes(format, pixels[(24 * Width) + 2]));
     }
 
+    /// <summary>A game's own scRGB: linear light of BT.709, with 1.0 at 80 nits, and mixed as light is.</summary>
+    [Theory]
+    [InlineData(203f)]
+    [InlineData(80f)]
+    [InlineData(500f)]
+    public void Into_scrgb_a_colour_is_decoded_and_given_the_menus_luminance(float whiteNits)
+    {
+        const VkFormat Format = VkFormat.R16G16B16A16Sfloat;
+        if (!Rig.CanRenderTo(Format))
+        {
+            Assert.Skip($"{Rig.DeviceName} cannot render to {Format}");
+        }
+
+        (uint Red, uint Green, uint Blue)[] colours = [(255, 255, 255), (255, 0, 0), (0, 255, 0), (0, 0, 255), (128, 128, 128), (200, 100, 50), (0, 0, 0), (12, 6, 3)];
+        using var painter = new Painter();
+
+        // Underneath: brighter than any white of SDR, and a colour outside BT.709, which scRGB has as a negative value.
+        using var picture = NewPicture(Format, 12.5f, 2.5f, -0.25f, 0.5f);
+        using var renderer = MenuRenderer.Create(Rig.Device, Target(picture, MenuEncoding.ScRgb));
+        Record(renderer, painter.Frame(Width, Height, list =>
+        {
+            for (var i = 0; i < colours.Length; i++)
+            {
+                list.AddRectFilled(new Vector2(i * 4, 0), new Vector2((i * 4) + 4, 16), Painter.Colour(colours[i].Red, colours[i].Green, colours[i].Blue));
+            }
+
+            list.AddRectFilled(new Vector2(40, 0), new Vector2(48, 16), Painter.Colour(255, 255, 255, 128));
+        }), whiteNits);
+        var pixels = Rig.Read<ulong>(picture);
+
+        var white = whiteNits / 80.0;
+        for (var i = 0; i < colours.Length; i++)
+        {
+            var (red, green, blue, alpha) = Halves(pixels[(8 * Width) + (i * 4) + 2]);
+            AssertLight(colours[i].Red, red);
+            AssertLight(colours[i].Green, green);
+            AssertLight(colours[i].Blue, blue);
+            Assert.Equal(0.5, alpha);
+        }
+
+        const double Share = 128 / 255.0;
+        var mixed = Halves(pixels[(8 * Width) + 44]);
+        Assert.Equal((white * Share) + (12.5 * (1 - Share)), mixed.Red, 0.02);
+        Assert.Equal((white * Share) + (2.5 * (1 - Share)), mixed.Green, 0.02);
+        Assert.Equal((white * Share) + (-0.25 * (1 - Share)), mixed.Blue, 0.02);
+        Assert.Equal((12.5, 2.5, -0.25, 0.5), Halves(pixels[(24 * Width) + 2]));
+
+        void AssertLight(uint code, double light)
+        {
+            var expected = TransferFunctions.SrgbDecode(code / 255.0) * white;
+            Assert.True(Math.Abs(light - expected) <= (expected * 0.005) + 1e-4, $"{code} at {whiteNits} nits is {light}, expected {expected}");
+        }
+
+        static (double Red, double Green, double Blue, double Alpha) Halves(ulong pixel) =>
+            ((double)BitConverter.UInt16BitsToHalf((ushort)pixel), (double)BitConverter.UInt16BitsToHalf((ushort)(pixel >> 16)),
+                (double)BitConverter.UInt16BitsToHalf((ushort)(pixel >> 32)), (double)BitConverter.UInt16BitsToHalf((ushort)(pixel >> 48)));
+    }
+
     /// <summary>The calibration patterns: brighter than the menu, or dimmer, in the same list of triangles.</summary>
     [Fact]
     public void What_follows_a_luminance_marker_has_its_white_there_and_the_menus_white_comes_back()
@@ -622,13 +680,19 @@ public sealed unsafe class MenuRendererTests(GpuFixture fixture) : GpuTest(fixtu
     /// <summary>Records a frame over the picture, runs it and reads the picture back.</summary>
     private uint[] Draw(MenuRenderer renderer, DeviceImage picture, ImDrawData* frame, float whiteNits = 203f)
     {
+        Record(renderer, frame, whiteNits);
+        return Rig.Read(picture);
+    }
+
+    /// <summary>Records a frame over the picture the renderer is for, and runs it.</summary>
+    private void Record(MenuRenderer renderer, ImDrawData* frame, float whiteNits)
+    {
         var commands = Rig.NewCommandBuffer();
         Rig.Begin(commands);
         Assert.True(renderer.Record(commands, 0, frame, whiteNits), renderer.LastFailure);
         Rig.End(commands);
         Rig.Run(commands);
         Rig.Free(commands);
-        return Rig.Read(picture);
     }
 
     private static (uint Red, uint Green, uint Blue, uint Alpha) Bytes(VkFormat format, uint pixel) => format == VkFormat.B8G8R8A8Unorm

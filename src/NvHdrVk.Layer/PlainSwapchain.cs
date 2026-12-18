@@ -60,6 +60,10 @@ internal sealed unsafe class PlainSwapchain(VkSwapchainKHR swapchain, int number
         (VkFormat.A2B10G10R10UnormPack32 or VkFormat.A2R10G10B10UnormPack32, VkColorSpaceKHR.SrgbNonLinear) => MenuEncoding.SrgbEncoded,
         (VkFormat.B8G8R8A8Srgb or VkFormat.R8G8B8A8Srgb or VkFormat.A8B8G8R8SrgbPack32, VkColorSpaceKHR.SrgbNonLinear) => MenuEncoding.SrgbFormat,
         (VkFormat.A2B10G10R10UnormPack32 or VkFormat.A2R10G10B10UnormPack32, VkColorSpaceKHR.Hdr10St2084EXT) => MenuEncoding.Hdr10,
+
+        // A game doing its own HDR in scRGB: half floats of linear BT.709, 1.0 at 80 nits. Wine's Wayland driver presents
+        // a Windows game's as PASS_THROUGH, handing the compositor the colour space itself.
+        (VkFormat.R16G16B16A16Sfloat, VkColorSpaceKHR.ExtendedSrgbLinearEXT or VkColorSpaceKHR.Bt709LinearEXT or VkColorSpaceKHR.PassThroughEXT) => MenuEncoding.ScRgb,
         _ => null,
     };
 

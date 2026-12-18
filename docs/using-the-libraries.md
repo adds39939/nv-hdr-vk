@@ -163,7 +163,7 @@ if (!ImGuiLibrary.TryLoad(pathToCimgui, out var problem)) { /* no menu; say why 
 
 using var menu = ImGuiMenu.Create();               // the embedded font; or Create(yourTtfBytes)
 var target = new MenuTarget(width, height, VkFormat.A2B10G10R10UnormPack32, images,
-    VkImageLayout.PresentSrcKHR, MenuEncoding.Hdr10);   // or SrgbEncoded / SrgbFormat for SDR pictures
+    VkImageLayout.PresentSrcKHR, MenuEncoding.Hdr10);   // or ScRgb for half floats, SrgbEncoded / SrgbFormat for SDR
 using var renderer = MenuRenderer.Create(device, target);
 
 var model = new HdrMenu { Hdr = settings };
